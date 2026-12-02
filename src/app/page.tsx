@@ -70,6 +70,7 @@ export default function HomePage() {
     null
   );
   const [pendingActionMessage, setPendingActionMessage] = useState<string | null>(null);
+  const [pendingOpenAddModal, setPendingOpenAddModal] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isAccessModalOpen, setIsAccessModalOpen] = useState(false);
 
@@ -91,6 +92,7 @@ export default function HomePage() {
     if (!isCurator) {
       setPendingEditCafe(cafe);
       setPendingAuditCandidate(null);
+      setPendingOpenAddModal(false);
       setPendingActionMessage(
         `Verifikasi PIN Staff Kafe atau Kurator diperlukan untuk mengubah spesifikasi "${cafe.name}".`
       );
@@ -100,10 +102,26 @@ export default function HomePage() {
     setEditingCafe(cafe);
   };
 
+  const handleRequestAddCafe = () => {
+    if (!isCurator) {
+      setPendingOpenAddModal(true);
+      setPendingAuditCandidate(null);
+      setPendingEditCafe(null);
+      setPendingActionMessage(
+        'Verifikasi PIN Staff Kafe atau Kurator diperlukan untuk menambahkan kafe baru ke database CafePulse.'
+      );
+      setIsAccessModalOpen(true);
+      return;
+    }
+    setAuditCandidate(null);
+    setIsAddModalOpen(true);
+  };
+
   const handleAuditCandidate = (candidate: MapsPlaceCandidate) => {
     if (!isCurator) {
       setPendingAuditCandidate(candidate);
       setPendingEditCafe(null);
+      setPendingOpenAddModal(false);
       setPendingActionMessage(
         `Verifikasi PIN Staff Kafe atau Kurator diperlukan untuk mengaudit & mendaftarkan "${candidate.name}" ke database.`
       );
@@ -124,6 +142,10 @@ export default function HomePage() {
     } else if (pendingEditCafe) {
       setEditingCafe(pendingEditCafe);
       setPendingEditCafe(null);
+    } else if (pendingOpenAddModal) {
+      setPendingOpenAddModal(false);
+      setAuditCandidate(null);
+      setIsAddModalOpen(true);
     }
   };
 
@@ -206,7 +228,7 @@ export default function HomePage() {
     <main className="min-h-screen bg-canvas-bg text-roast-900">
       {/* Top Studio Navbar */}
       <Navbar
-        onOpenAddModal={() => setIsAddModalOpen(true)}
+        onOpenAddModal={handleRequestAddCafe}
         totalBookmarks={totalBookmarks}
         isBookmarkActive={currentMood === 'BOOKMARKS'}
         onFilterBookmarks={() =>
@@ -396,7 +418,7 @@ export default function HomePage() {
                       🗺️ Cari &amp; Impor dari Peta Solo
                     </button>
                     <button
-                      onClick={() => setIsAddModalOpen(true)}
+                      onClick={handleRequestAddCafe}
                       className="rounded-full bg-roast-900 px-4 py-2 text-xs font-semibold text-white hover:bg-crema-500 transition-colors shadow-xs"
                     >
                       + Tambah Kafe Baru
@@ -425,7 +447,7 @@ export default function HomePage() {
 
       {/* Floating Action Button (Studio Pill in Deep Espresso) */}
       <button
-        onClick={() => setIsAddModalOpen(true)}
+        onClick={handleRequestAddCafe}
         className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full bg-roast-900 px-4 py-3 text-xs font-semibold text-white shadow-xl transition-transform hover:scale-105 hover:bg-crema-500 active:scale-95"
         title="Tambah & Sinkronkan Kafe Baru"
       >
@@ -464,6 +486,7 @@ export default function HomePage() {
       />
 
       <AddReviewModal
+        key={reviewingCafe?.id ?? 'no-review'}
         cafe={reviewingCafe}
         onClose={() => setReviewingCafe(null)}
       />
@@ -475,6 +498,7 @@ export default function HomePage() {
           setPendingActionMessage(null);
           setPendingAuditCandidate(null);
           setPendingEditCafe(null);
+          setPendingOpenAddModal(false);
         }}
         role={role}
         onLoginCurator={loginAsCurator}

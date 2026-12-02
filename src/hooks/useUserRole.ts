@@ -5,8 +5,18 @@ import { useState, useCallback } from 'react';
 export type UserRole = 'visitor' | 'staff' | 'curator';
 
 const STORAGE_KEY = 'cafepulse_user_role';
+const PIN_STORAGE_KEY = 'cafepulse_user_pin';
 const CURATOR_PIN = 'cafepulse2026';
 const STAFF_PIN = 'staffsolo2026';
+
+export function getStoredWritePin(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return localStorage.getItem(PIN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
 
 export function useUserRole() {
   const [role, setRole] = useState<UserRole>(() => {
@@ -28,6 +38,7 @@ export function useUserRole() {
       setRole('curator');
       try {
         localStorage.setItem(STORAGE_KEY, 'curator');
+        localStorage.setItem(PIN_STORAGE_KEY, clean);
       } catch {
         // ignore storage errors
       }
@@ -37,6 +48,7 @@ export function useUserRole() {
       setRole('staff');
       try {
         localStorage.setItem(STORAGE_KEY, 'staff');
+        localStorage.setItem(PIN_STORAGE_KEY, clean);
       } catch {
         // ignore storage errors
       }
@@ -56,6 +68,7 @@ export function useUserRole() {
     setRole('visitor');
     try {
       localStorage.setItem(STORAGE_KEY, 'visitor');
+      localStorage.removeItem(PIN_STORAGE_KEY);
     } catch {
       // ignore storage errors
     }
@@ -71,4 +84,3 @@ export function useUserRole() {
     logoutToVisitor,
   };
 }
-

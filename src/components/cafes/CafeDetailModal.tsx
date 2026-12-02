@@ -2,7 +2,15 @@
 
 import React, { useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { api, deleteLocalReview, getLocalReviews } from '@/lib/api';
+import {
+  api,
+  deleteLocalReview,
+  getLocalReviews,
+  normalizeCrowdDensity,
+  normalizeNoiseLevel,
+  normalizePlugScore,
+  normalizeWifiStability,
+} from '@/lib/api';
 import { Cafe } from '@/types/cafe';
 import {
   X,
@@ -37,17 +45,14 @@ export default function CafeDetailModal({
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    if (cafe) {
-      document.body.style.overflow = 'hidden';
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') onClose();
-      };
-      window.addEventListener('keydown', handleKeyDown);
-      return () => {
-        document.body.style.overflow = 'unset';
-        window.removeEventListener('keydown', handleKeyDown);
-      };
-    }
+    if (!cafe) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [cafe, onClose]);
 
   const { data: detailData } = useQuery({
@@ -60,6 +65,7 @@ export default function CafeDetailModal({
     mutationFn: async (id: number) => api.deleteCafe(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['cafes'] });
+      queryClient.invalidateQueries({ queryKey: ['system-status'] });
       onClose();
     },
   });
@@ -70,7 +76,21 @@ export default function CafeDetailModal({
   const amenities = currentCafe.amenities;
   const reviews = currentCafe.reviews || [];
   const localReviewIds = new Set(getLocalReviews(currentCafe.id).map((r) => r.id));
-  const displayRating = (currentCafe.rating || 5.0).toFixed(1);
+
+  const avgFromReviews =
+    reviews.length > 0
+      ? reviews.reduce((acc, r) => acc + (r.rating || 0), 0) / reviews.length
+      : null;
+  const effectiveRating =
+    typeof currentCafe.rating === 'number' && !Number.isNaN(currentCafe.rating)
+      ? currentCafe.rating
+      : avgFromReviews;
+  const displayRating = effectiveRating !== null ? effectiveRating.toFixed(1) : null;
+
+  const wifiStability = normalizeWifiStability(amenities?.wifi_stability);
+  const plugScore = normalizePlugScore(amenities?.plug_score);
+  const noiseLevel = normalizeNoiseLevel(amenities?.noise_level);
+  const crowdNormalized = normalizeCrowdDensity(currentCafe.crowd_density);
 
   const handleShare = () => {
     if (navigator.share) {
@@ -79,7 +99,7 @@ export default function CafeDetailModal({
           title: currentCafe.name,
           text: `Cek ${currentCafe.name} di cafepulse. - Wi-Fi ${
             amenities?.wifi_speed_mbps || 0
-          } Mbps, colokan ${amenities?.plug_score}.`,
+          } Mbps.`,
           url: window.location.href,
         })
         .catch(() => {});
@@ -89,7 +109,9 @@ export default function CafeDetailModal({
     }
   };
 
-  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${currentCafe.latitude},${currentCafe.longitude}`;
+  const mapsUrl =
+    currentCafe.google_maps_url ||
+    `https://www.google.com/maps/search/?api=1&query=${currentCafe.latitude},${currentCafe.longitude}`;
 
   const getCrowdBadge = (density: string) => {
     switch (density) {
@@ -103,26 +125,28 @@ export default function CafeDetailModal({
           text: '🟡 Keramaian Sedang',
           badge: 'border-amber-200 bg-amber-50 text-amber-800',
         };
-      case 'HIGH':
-        return { text: '🔴 Ramai', badge: 'border-rose-200 bg-rose-50 text-rose-800' };
+      case 'FULL':
+        return { text: '🔴 Ramai / Penuh', badge: 'border-rose-200 bg-rose-50 text-rose-800' };
       default:
         return { text: 'Normal', badge: 'border-canvas-border bg-canvas-surface text-roast-700' };
     }
   };
 
-  const crowd = getCrowdBadge(currentCafe.crowd_density);
+  const crowd = getCrowdBadge(crowdNormalized);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
-      {/* Backdrop */}
       <div
         className="fixed inset-0 bg-roast-950/50 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
 
-      {/* Modal Dialog */}
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-canvas-border bg-white text-roast-900 shadow-2xl overflow-hidden">
-        {/* Top Control Bar */}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cafe-detail-title"
+        className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-canvas-border bg-white text-roast-900 shadow-2xl overflow-hidden"
+      >
         <div className="flex items-center justify-between border-b border-canvas-border bg-canvas-surface px-6 py-4">
           <div className="flex items-center gap-2 text-xs text-roast-500">
             <span className="font-mono font-semibold text-roast-900">Kafe #{currentCafe.id}</span>
@@ -132,6 +156,7 @@ export default function CafeDetailModal({
           <div className="flex items-center gap-2">
             {onReview && (
               <button
+                type="button"
                 onClick={() => {
                   onClose();
                   onReview(currentCafe);
@@ -144,6 +169,7 @@ export default function CafeDetailModal({
             )}
 
             <button
+              type="button"
               onClick={() => {
                 onClose();
                 onEdit(currentCafe);
@@ -156,6 +182,7 @@ export default function CafeDetailModal({
 
             {isCurator && (
               <button
+                type="button"
                 onClick={() => {
                   if (confirm(`Hapus "${currentCafe.name}" dari direktori?`)) {
                     deleteMutation.mutate(currentCafe.id);
@@ -169,6 +196,7 @@ export default function CafeDetailModal({
             )}
 
             <button
+              type="button"
               onClick={handleShare}
               className="flex items-center gap-1.5 rounded-full border border-canvas-border bg-white px-3 py-1.5 text-xs font-semibold text-roast-900 transition-colors hover:border-canvas-border-hover hover:bg-canvas-bg"
             >
@@ -177,6 +205,7 @@ export default function CafeDetailModal({
             </button>
 
             <button
+              type="button"
               onClick={onClose}
               aria-label="Tutup detail kafe"
               className="flex h-7 w-7 items-center justify-center rounded-full border border-canvas-border bg-white text-roast-400 transition-colors hover:text-roast-900 hover:border-canvas-border-hover"
@@ -186,16 +215,21 @@ export default function CafeDetailModal({
           </div>
         </div>
 
-        {/* Scrollable Content */}
-        <div className="overflow-y-auto p-6 space-y-6">
-          {/* Header Card */}
+        <div className="overflow-y-auto overscroll-contain p-6 space-y-6">
           <div className="rounded-xl border border-canvas-border bg-canvas-surface p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <span className="text-xs font-mono text-roast-400 uppercase tracking-wider">
-                  Sudut Kafe Surakarta
-                </span>
-                <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-roast-900">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-mono text-roast-400 uppercase tracking-wider">
+                    Sudut Kafe {currentCafe.district ? `• ${currentCafe.district}` : 'Surakarta'}
+                  </span>
+                  {currentCafe.category && (
+                    <span className="rounded-full bg-crema-500/10 px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-crema-600">
+                      {currentCafe.category}
+                    </span>
+                  )}
+                </div>
+                <h1 id="cafe-detail-title" className="mt-1 text-2xl font-extrabold tracking-tight text-roast-900">
                   {currentCafe.name}
                 </h1>
               </div>
@@ -236,7 +270,6 @@ export default function CafeDetailModal({
             </div>
           </div>
 
-          {/* Technical Specs Grid */}
           <div>
             <h3 className="text-xs font-mono font-semibold text-roast-400 uppercase tracking-wider mb-3">
               Kenyamanan &amp; Fasilitas Tempat
@@ -255,11 +288,11 @@ export default function CafeDetailModal({
                 <div className="mt-1 text-xs text-roast-500">
                   Stabilitas:{' '}
                   <span className="text-accent-blue font-semibold">
-                    {amenities?.wifi_stability === 'EXCELLENT'
+                    {wifiStability === 'EXCELLENT'
                       ? 'Sangat Stabil'
-                      : amenities?.wifi_stability === 'GOOD'
-                      ? 'Stabil'
-                      : 'Cukup'}
+                      : wifiStability === 'FAIR'
+                      ? 'Cukup Stabil'
+                      : 'Kurang Stabil'}
                   </span>
                 </div>
               </div>
@@ -270,16 +303,18 @@ export default function CafeDetailModal({
                   <Plug className="h-3.5 w-3.5 text-crema-500" />
                 </div>
                 <div className="mt-2 text-2xl font-bold text-roast-900">
-                  {amenities?.plug_score === 'PLENTY'
+                  {plugScore === 'PLENTY'
                     ? 'Banyak'
-                    : amenities?.plug_score === 'MODERATE'
-                    ? 'Sedang'
-                    : 'Terbatas'}
+                    : plugScore === 'LIMITED'
+                    ? 'Terbatas'
+                    : 'Tidak Ada'}
                 </div>
                 <div className="mt-1 text-xs text-roast-500">
-                  {amenities?.plug_score === 'PLENTY'
+                  {plugScore === 'PLENTY'
                     ? 'Colokan di tiap meja'
-                    : 'Di dinding tertentu'}
+                    : plugScore === 'LIMITED'
+                    ? 'Di dinding tertentu'
+                    : 'Tanpa akses stopkontak'}
                 </div>
               </div>
 
@@ -289,14 +324,14 @@ export default function CafeDetailModal({
                   <Volume2 className="h-3.5 w-3.5 text-emerald-600" />
                 </div>
                 <div className="mt-2 text-2xl font-bold text-emerald-700">
-                  {amenities?.noise_level === 'QUIET'
+                  {noiseLevel === 'QUIET'
                     ? 'Tenang'
-                    : amenities?.noise_level === 'MODERATE'
+                    : noiseLevel === 'MODERATE'
                     ? 'Sedang'
                     : 'Ramai'}
                 </div>
                 <div className="mt-1 text-xs text-roast-500">
-                  {amenities?.noise_level === 'QUIET'
+                  {noiseLevel === 'QUIET'
                     ? 'Kondusif untuk fokus nugas'
                     : 'Suasana musik santai'}
                 </div>
@@ -304,7 +339,6 @@ export default function CafeDetailModal({
             </div>
           </div>
 
-          {/* Kelengkapan Ruangan */}
           <div>
             <h3 className="text-xs font-mono font-semibold text-roast-400 uppercase tracking-wider mb-3">
               Fasilitas Pendukung
@@ -346,7 +380,6 @@ export default function CafeDetailModal({
             </div>
           </div>
 
-          {/* Ulasan Pengunjung */}
           <div className="border-t border-canvas-border pt-5">
             <div className="flex items-center justify-between mb-3.5">
               <h3 className="text-xs font-mono font-semibold text-roast-400 uppercase tracking-wider">
@@ -354,8 +387,14 @@ export default function CafeDetailModal({
               </h3>
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-1 text-xs text-roast-900">
-                  <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
-                  <span className="font-mono font-bold">{displayRating} / 5.0</span>
+                  <Star
+                    className={`h-3.5 w-3.5 ${
+                      displayRating ? 'fill-amber-500 text-amber-500' : 'text-roast-300'
+                    }`}
+                  />
+                  <span className="font-mono font-bold">
+                    {displayRating ? `${displayRating} / 5.0` : 'Belum ada rating'}
+                  </span>
                 </div>
                 {onReview && (
                   <button
@@ -423,7 +462,7 @@ export default function CafeDetailModal({
                     </p>
 
                     <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-roast-400">
-                      <span>{rev.created_at ? rev.created_at.slice(0, 10) : '2026-10-04'}</span>
+                      <span>{rev.created_at ? rev.created_at.slice(0, 10) : '-'}</span>
                       {localReviewIds.has(rev.id) && (
                         <button
                           type="button"

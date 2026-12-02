@@ -2,8 +2,21 @@
 
 import React, { useState, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api';
-import { Cafe, CrowdDensity, NoiseLevel, PlugScore, UpdateCafeInput, WifiStability } from '@/types/cafe';
+import {
+  api,
+  normalizeCrowdDensity,
+  normalizeNoiseLevel,
+  normalizePlugScore,
+  normalizeWifiStability,
+} from '@/lib/api';
+import {
+  Cafe,
+  CrowdDensity,
+  NoiseLevel,
+  PlugScore,
+  UpdateCafeInput,
+  WifiStability,
+} from '@/types/cafe';
 import { X, AlertCircle, Loader2, Save } from 'lucide-react';
 
 interface EditCafeModalProps {
@@ -15,18 +28,28 @@ function EditCafeModalContent({ cafe, onClose }: { cafe: Cafe; onClose: () => vo
   const queryClient = useQueryClient();
 
   const [openingHours, setOpeningHours] = useState(cafe.opening_hours || '08:00 - 23:00');
-  const [crowdDensity, setCrowdDensity] = useState<CrowdDensity>(cafe.crowd_density || 'LOW');
+  const [crowdDensity, setCrowdDensity] = useState<CrowdDensity>(
+    normalizeCrowdDensity(cafe.crowd_density)
+  );
   const [amenities, setAmenities] = useState({
     wifi_speed_mbps: cafe.amenities?.wifi_speed_mbps || 50,
-    wifi_stability: (cafe.amenities?.wifi_stability || 'GOOD') as WifiStability,
-    plug_score: (cafe.amenities?.plug_score || 'MODERATE') as PlugScore,
-    noise_level: (cafe.amenities?.noise_level || 'QUIET') as NoiseLevel,
+    wifi_stability: normalizeWifiStability(cafe.amenities?.wifi_stability) as WifiStability,
+    plug_score: normalizePlugScore(cafe.amenities?.plug_score) as PlugScore,
+    noise_level: normalizeNoiseLevel(cafe.amenities?.noise_level) as NoiseLevel,
     air_conditioned: !!cafe.amenities?.air_conditioned,
     has_outdoor: !!cafe.amenities?.has_outdoor,
     has_prayer_room: !!cafe.amenities?.has_prayer_room,
   });
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
 
   const mutation = useMutation({
     mutationFn: (payload: UpdateCafeInput) => api.updateCafe(cafe.id, payload),
@@ -52,35 +75,37 @@ function EditCafeModalContent({ cafe, onClose }: { cafe: Cafe; onClose: () => vo
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
-      {/* Backdrop */}
       <div
         className="fixed inset-0 bg-roast-950/50 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
 
-      {/* Modal Dialog */}
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-xl flex-col rounded-2xl border border-canvas-border bg-white text-roast-900 shadow-2xl overflow-hidden">
-        
-        {/* Header */}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-cafe-title"
+        className="relative z-10 flex max-h-[90vh] w-full max-w-xl flex-col rounded-2xl border border-canvas-border bg-white text-roast-900 shadow-2xl overflow-hidden"
+      >
         <div className="flex items-center justify-between border-b border-canvas-border bg-canvas-surface px-6 py-4">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-bold text-roast-900">
+            <h1 id="edit-cafe-title" className="text-sm font-bold text-roast-900">
               Edit Data Fasilitas &middot; {cafe.name}
-            </span>
+            </h1>
           </div>
 
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Tutup modal edit"
             className="flex h-7 w-7 items-center justify-center rounded-full border border-canvas-border text-roast-400 hover:text-roast-900 hover:border-canvas-border-hover transition-colors"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="overflow-y-auto p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="overflow-y-auto overscroll-contain p-6 space-y-4">
           {errorMessage && (
-            <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+            <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-500" />
               <span>{errorMessage}</span>
             </div>
@@ -88,10 +113,11 @@ function EditCafeModalContent({ cafe, onClose }: { cafe: Cafe; onClose: () => vo
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-roast-850 mb-1.5">
+              <label htmlFor="edit-cafe-hours" className="block text-xs font-semibold text-roast-850 mb-1.5">
                 Jam Operasional
               </label>
               <input
+                id="edit-cafe-hours"
                 type="text"
                 value={openingHours}
                 onChange={(e) => setOpeningHours(e.target.value)}
@@ -100,30 +126,32 @@ function EditCafeModalContent({ cafe, onClose }: { cafe: Cafe; onClose: () => vo
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-roast-850 mb-1.5">
+              <label htmlFor="edit-cafe-crowd" className="block text-xs font-semibold text-roast-850 mb-1.5">
                 Keramaian Saat Ini
               </label>
               <select
+                id="edit-cafe-crowd"
                 value={crowdDensity}
                 onChange={(e) => setCrowdDensity(e.target.value as CrowdDensity)}
                 className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3.5 py-2.5 text-xs text-roast-900 outline-none transition-all focus:border-crema-500 focus:ring-2 focus:ring-crema-500/15"
               >
                 <option value="LOW">Sepi (Kondusif untuk fokus)</option>
                 <option value="MODERATE">Sedang (Santai)</option>
-                <option value="HIGH">Ramai</option>
+                <option value="FULL">Ramai / Penuh</option>
               </select>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-roast-850 mb-1.5">
+              <label htmlFor="edit-cafe-wifi" className="block text-xs font-semibold text-roast-850 mb-1.5">
                 Kecepatan Wi-Fi (Mbps)
               </label>
               <input
+                id="edit-cafe-wifi"
                 type="number"
                 min="0"
-                max="1000"
+                max="10000"
                 value={amenities.wifi_speed_mbps}
                 onChange={(e) =>
                   setAmenities({
@@ -136,10 +164,11 @@ function EditCafeModalContent({ cafe, onClose }: { cafe: Cafe; onClose: () => vo
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-roast-850 mb-1.5">
+              <label htmlFor="edit-cafe-stability" className="block text-xs font-semibold text-roast-850 mb-1.5">
                 Stabilitas Koneksi
               </label>
               <select
+                id="edit-cafe-stability"
                 value={amenities.wifi_stability}
                 onChange={(e) =>
                   setAmenities({
@@ -150,8 +179,7 @@ function EditCafeModalContent({ cafe, onClose }: { cafe: Cafe; onClose: () => vo
                 className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3.5 py-2.5 text-xs text-roast-900 outline-none transition-all focus:border-crema-500 focus:ring-2 focus:ring-crema-500/15"
               >
                 <option value="EXCELLENT">Sangat Stabil</option>
-                <option value="GOOD">Stabil</option>
-                <option value="FAIR">Cukup</option>
+                <option value="FAIR">Cukup Stabil</option>
                 <option value="POOR">Kurang Stabil</option>
               </select>
             </div>
@@ -159,10 +187,11 @@ function EditCafeModalContent({ cafe, onClose }: { cafe: Cafe; onClose: () => vo
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-roast-850 mb-1.5">
+              <label htmlFor="edit-cafe-plug" className="block text-xs font-semibold text-roast-850 mb-1.5">
                 Colokan Listrik
               </label>
               <select
+                id="edit-cafe-plug"
                 value={amenities.plug_score}
                 onChange={(e) =>
                   setAmenities({
@@ -173,17 +202,17 @@ function EditCafeModalContent({ cafe, onClose }: { cafe: Cafe; onClose: () => vo
                 className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3.5 py-2.5 text-xs text-roast-900 outline-none transition-all focus:border-crema-500 focus:ring-2 focus:ring-crema-500/15"
               >
                 <option value="PLENTY">Banyak (Tiap meja)</option>
-                <option value="MODERATE">Sedang (Meja tertentu)</option>
-                <option value="LIMITED">Terbatas</option>
+                <option value="LIMITED">Terbatas (Area tertentu)</option>
                 <option value="NONE">Tidak Ada</option>
               </select>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-roast-850 mb-1.5">
+              <label htmlFor="edit-cafe-noise" className="block text-xs font-semibold text-roast-850 mb-1.5">
                 Kebisingan Suasana
               </label>
               <select
+                id="edit-cafe-noise"
                 value={amenities.noise_level}
                 onChange={(e) =>
                   setAmenities({
@@ -258,21 +287,12 @@ function EditCafeModalContent({ cafe, onClose }: { cafe: Cafe; onClose: () => vo
             </button>
           </div>
         </form>
-
       </div>
     </div>
   );
 }
 
 export default function EditCafeModal({ cafe, onClose }: EditCafeModalProps) {
-  useEffect(() => {
-    document.body.style.overflow = cafe ? 'hidden' : 'unset';
-    return () => {
-      document.body.style.overflow = 'unset';
-    };
-  }, [cafe]);
-
   if (!cafe) return null;
-
   return <EditCafeModalContent key={cafe.id} cafe={cafe} onClose={onClose} />;
 }

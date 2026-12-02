@@ -8,8 +8,16 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Cafe, MapsPlaceCandidate, PlaceCategory } from "@/types/cafe";
-import { api, CURATED_SOLO_PLACES, inferPlaceCategory, isPlaceAlreadySynced } from "@/lib/api";
-import { MapPin, Wifi, Star, Sparkles, RefreshCw, Search, ExternalLink, CheckCircle2, Navigation, Loader2, Globe2, Layers, Compass, ShieldCheck, Radar } from "lucide-react";
+import {
+  api,
+  CURATED_SOLO_PLACES,
+  extractGoogleMapsUrlFromInput,
+  inferPlaceCategory,
+  isPlaceAlreadySynced,
+  normalizeCrowdDensity,
+  normalizePlugScore,
+} from "@/lib/api";
+import { MapPin, Wifi, Star, Sparkles, RefreshCw, Search, ExternalLink, CheckCircle2, Navigation, Loader2, Globe2, Layers, Compass, ShieldCheck, Radar, AlertCircle } from "lucide-react";
 
 interface CafeInteractiveMapProps {
   cafes: Cafe[];
@@ -54,6 +62,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
   const [isSearchingMap, setIsSearchingMap] = useState(false);
   const [isScanningArea, setIsScanningArea] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   // Auto-scan Solo area POIs on initial mount so real cafes/warkops/restos in Surakarta appear
   useEffect(() => {
@@ -115,6 +124,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
   const handleSearchMaps = async (e?: React.FormEvent, customQuery?: string) => {
     e?.preventDefault();
     const query = (customQuery ?? mapSearchQuery).trim();
+    setSyncError(null);
     if (!query) {
       setDiscoveredPlaces(CURATED_SOLO_PLACES);
       return;
@@ -122,30 +132,36 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
 
     setIsSearchingMap(true);
 
-    // 1. Check if user pasted a Google Maps link (maps.app.goo.gl, goo.gl/maps, or google.com/maps)
-    if (
-      query.includes('maps.app.goo.gl') ||
-      query.includes('google.com/maps') ||
-      query.includes('goo.gl/maps')
-    ) {
+    // 1. Check if user pasted a Google Maps link or mobile Share text
+    if (extractGoogleMapsUrlFromInput(query)) {
       try {
         const parsed = await api.parseGoogleMapsUrl(query);
         if (parsed) {
           setSelectedCandidate(parsed);
           setSelectedCafe(null);
-          setDiscoveredPlaces([parsed]);
+          setDiscoveredPlaces((prev) => {
+            const withoutDup = prev.filter((p) => p.id !== parsed.id);
+            return [parsed, ...withoutDup];
+          });
           if (mapEngine === 'leaflet' && leafletMapRef.current) {
             leafletMapRef.current.flyTo([parsed.latitude, parsed.longitude], 17, { duration: 0.8 });
           } else if (mapEngine === 'google' && googleMapRef.current) {
             googleMapRef.current.panTo({ lat: parsed.latitude, lng: parsed.longitude });
             googleMapRef.current.setZoom(17);
           }
-          setSyncNotice(`Tautan Google Maps berhasil dikonversi ke titik "${parsed.name}"!`);
-          setTimeout(() => setSyncNotice(null), 5000);
+          setSyncNotice(
+            parsed.already_synced
+              ? `Titik "${parsed.name}" ditemukan & sudah ada di database CafePulse.`
+              : `Tautan Google Maps berhasil dikonversi ke titik "${parsed.name}"!`
+          );
+          setTimeout(() => setSyncNotice(null), 6000);
           return;
         }
       } catch (err) {
-        console.warn('Gagal memproses tautan Google Maps:', err);
+        setSyncError(
+          err instanceof Error ? err.message : 'Gagal mengurai tautan Google Maps.'
+        );
+        return;
       } finally {
         setIsSearchingMap(false);
       }
@@ -226,26 +242,35 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
   // Mutation to sync a single candidate from Maps to our Backend API
   const syncSingleMutation = useMutation({
     mutationFn: async (candidate: MapsPlaceCandidate) => {
+      const cat = (candidate.category || inferPlaceCategory(candidate.name)).toUpperCase() as
+        | 'CAFE'
+        | 'WARKOP'
+        | 'RESTO';
       const res = await api.createCafe({
         name: candidate.name,
         address: candidate.address,
         opening_hours: candidate.opening_hours || "08:00 - 23:00",
         crowd_density: "MODERATE",
+        category: cat,
+        district: candidate.district || undefined,
+        google_place_id: candidate.place_id || undefined,
+        google_maps_url: candidate.google_maps_url || undefined,
         latitude: candidate.latitude,
         longitude: candidate.longitude,
         amenities: {
-          wifi_speed_mbps: 65,
-          wifi_stability: "GOOD",
-          plug_score: "PLENTY",
+          wifi_speed_mbps: 50,
+          wifi_stability: "FAIR",
+          plug_score: "LIMITED",
           noise_level: "MODERATE",
           air_conditioned: true,
           has_outdoor: true,
-          has_prayer_room: true,
+          has_prayer_room: false,
         },
       });
       return res.data;
     },
     onSuccess: (createdCafe) => {
+      setSyncError(null);
       queryClient.invalidateQueries({ queryKey: ["cafes"] });
       queryClient.invalidateQueries({ queryKey: ["system-status"] });
       setSelectedCandidate(null);
@@ -253,6 +278,11 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
       setSyncNotice(`"${createdCafe.name}" berhasil disinkronkan dari Google Maps ke database CafePulse!`);
       setTimeout(() => setSyncNotice(null), 7000);
       onReviewCafe(createdCafe);
+    },
+    onError: (err: unknown) => {
+      setSyncError(
+        err instanceof Error ? err.message : 'Gagal menyinkronkan kafe ke database.'
+      );
     },
   });
 
@@ -286,21 +316,29 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
       const batch = unsyncedCandidates.slice(0, 4);
       const created: Cafe[] = [];
       for (const cand of batch) {
+        const cat = (cand.category || inferPlaceCategory(cand.name)).toUpperCase() as
+          | 'CAFE'
+          | 'WARKOP'
+          | 'RESTO';
         const res = await api.createCafe({
           name: cand.name,
           address: cand.address,
           opening_hours: cand.opening_hours || "08:00 - 23:00",
           crowd_density: "MODERATE",
+          category: cat,
+          district: cand.district || undefined,
+          google_place_id: cand.place_id || undefined,
+          google_maps_url: cand.google_maps_url || undefined,
           latitude: cand.latitude,
           longitude: cand.longitude,
           amenities: {
-            wifi_speed_mbps: 65,
-            wifi_stability: "GOOD",
-            plug_score: "PLENTY",
+            wifi_speed_mbps: 50,
+            wifi_stability: "FAIR",
+            plug_score: "LIMITED",
             noise_level: "MODERATE",
             air_conditioned: true,
             has_outdoor: true,
-            has_prayer_room: true,
+            has_prayer_room: false,
           },
         });
         created.push(res.data);
@@ -308,6 +346,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
       return created;
     },
     onSuccess: (createdList) => {
+      setSyncError(null);
       queryClient.invalidateQueries({ queryKey: ["cafes"] });
       queryClient.invalidateQueries({ queryKey: ["system-status"] });
       if (createdList.length > 0) {
@@ -316,6 +355,11 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
         setSyncNotice(`${createdList.length} kafe Google Maps Surakarta berhasil disinkronkan sekaligus ke database CafePulse!`);
         setTimeout(() => setSyncNotice(null), 6000);
       }
+    },
+    onError: (err: unknown) => {
+      setSyncError(
+        err instanceof Error ? err.message : 'Sebagian kafe gagal disinkronkan dalam batch.'
+      );
     },
   });
 
@@ -566,9 +610,11 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
         const isSelected = selectedCafe?.id === cafe.id;
         const wifiSpeed = cafe.amenities?.wifi_speed_mbps || 50;
 
-        const badgeColor = cafe.crowd_density === "LOW" ? "#2A7B52" : cafe.crowd_density === "MODERATE" ? "#D07D2B" : "#C43B3B";
+        const normalizedDensity = normalizeCrowdDensity(cafe.crowd_density);
+        const badgeColor = normalizedDensity === "LOW" ? "#2A7B52" : normalizedDensity === "MODERATE" ? "#D07D2B" : "#C43B3B";
 
-        const crowdText = cafe.crowd_density === "LOW" ? "Sepi" : cafe.crowd_density === "MODERATE" ? "Sedang" : "Ramai";
+        const crowdText = normalizedDensity === "LOW" ? "Sepi" : normalizedDensity === "MODERATE" ? "Sedang" : "Ramai";
+        const popupRatingText = typeof cafe.rating === "number" ? `★ ${cafe.rating.toFixed(1)}` : "Baru";
 
         const gmapsDirUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 
@@ -611,7 +657,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                 ✓ Di Database
               </span>
               <span style="font-size: 11px; font-weight: 700; color: #D97706;">
-                ★ ${(cafe.rating || 5.0).toFixed(1)}
+                ${popupRatingText}
               </span>
             </div>
             <h4 style="font-size: 14px; font-weight: 800; color: #1E1714; margin: 0 0 4px 0; line-height: 1.25;">
@@ -874,21 +920,13 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                 onChange={(e) => {
                   const val = e.target.value;
                   setMapSearchQuery(val);
-                  if (
-                    val.includes('maps.app.goo.gl') ||
-                    val.includes('google.com/maps') ||
-                    val.includes('goo.gl/maps')
-                  ) {
+                  if (extractGoogleMapsUrlFromInput(val)) {
                     handleSearchMaps(undefined, val);
                   }
                 }}
                 onPaste={(e) => {
                   const pasted = e.clipboardData.getData('text');
-                  if (
-                    pasted.includes('maps.app.goo.gl') ||
-                    pasted.includes('google.com/maps') ||
-                    pasted.includes('goo.gl/maps')
-                  ) {
+                  if (extractGoogleMapsUrlFromInput(pasted)) {
                     setMapSearchQuery(pasted);
                     handleSearchMaps(undefined, pasted);
                   }
@@ -906,7 +944,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                     <Loader2 className="w-3 h-3 animate-spin" />
                     <span>Urai...</span>
                   </>
-                ) : mapSearchQuery.includes('http') || mapSearchQuery.includes('maps') ? (
+                ) : extractGoogleMapsUrlFromInput(mapSearchQuery) || mapSearchQuery.includes('http') ? (
                   <>
                     <Sparkles className="w-3 h-3 text-crema-400" />
                     <span>Konversi</span>
@@ -989,7 +1027,23 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
         </div>
       </div>
 
-      {/* Sync Notification Banner */}
+      {/* Sync Notification & Error Banners */}
+      {syncError && (
+        <div role="alert" className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
+            <span>{syncError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSyncError(null)}
+            className="text-[10px] font-mono font-bold uppercase underline shrink-0"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+
       {syncNotice && (
         <div className="p-3.5 rounded-2xl bg-status-green/10 border border-status-green/30 text-status-green text-xs font-medium flex items-center justify-between gap-3 animate-in fade-in">
           <div className="flex items-center gap-2">
@@ -1029,7 +1083,8 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
               <div className="flex items-center justify-between gap-2">
                 <span className="px-2.5 py-1 rounded-full bg-status-green/15 text-status-green font-mono text-[10px] font-bold uppercase tracking-wider">✓ Tersinkron di Database CafePulse</span>
                 <span className="font-mono text-xs font-bold text-crema-500 flex items-center gap-1">
-                  <Star className="w-3.5 h-3.5 fill-crema-500" /> {(selectedCafe.rating || 5.0).toFixed(1)}
+                  <Star className={`w-3.5 h-3.5 ${typeof selectedCafe.rating === "number" ? "fill-crema-500" : "text-roast-300"}`} />{" "}
+                  {typeof selectedCafe.rating === "number" ? selectedCafe.rating.toFixed(1) : "Baru"}
                 </span>
               </div>
 
@@ -1053,7 +1108,11 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                 <div className="p-3 rounded-2xl bg-canvas-bg border border-canvas-border">
                   <span className="font-mono text-[10px] text-roast-500 uppercase block">Suasana Saat Ini</span>
                   <span className="font-mono text-xs font-bold text-roast-900 mt-1 block">
-                    {selectedCafe.crowd_density === "LOW" ? "Leluasa / Sepi" : selectedCafe.crowd_density === "MODERATE" ? "Kondusif / Sedang" : "Ramai Pengunjung"}
+                    {normalizeCrowdDensity(selectedCafe.crowd_density) === "LOW"
+                      ? "Leluasa / Sepi"
+                      : normalizeCrowdDensity(selectedCafe.crowd_density) === "MODERATE"
+                      ? "Kondusif / Sedang"
+                      : "Ramai Pengunjung"}
                   </span>
                 </div>
               </div>
@@ -1065,7 +1124,13 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-roast-500">Ketersediaan Colokan</span>
-                  <span className="font-mono font-bold text-roast-900">{selectedCafe.amenities?.plug_score === "PLENTY" ? "Banyak (Tiap Meja)" : selectedCafe.amenities?.plug_score === "MODERATE" ? "Sedang" : "Terbatas"}</span>
+                  <span className="font-mono font-bold text-roast-900">
+                    {normalizePlugScore(selectedCafe.amenities?.plug_score) === "PLENTY"
+                      ? "Banyak (Tiap Meja)"
+                      : normalizePlugScore(selectedCafe.amenities?.plug_score) === "LIMITED"
+                      ? "Terbatas"
+                      : "Tidak Ada"}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-roast-500">Koordinat Google Maps</span>
@@ -1136,6 +1201,11 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                     {selectedCandidate.latitude.toFixed(4)}, {selectedCandidate.longitude.toFixed(4)}
                   </span>
                 </div>
+                {selectedCandidate.coordinate_estimated && (
+                  <p className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                    Koordinat masih estimasi area Solo — periksa posisi pin saat audit.
+                  </p>
+                )}
                 <p className="leading-relaxed pt-1">
                   Tempat ini belum ada di database CafePulse. Klik <strong>Audit &amp; Tambah ke Database</strong> untuk melengkapi spesifikasi Wi-Fi, colokan, AC, dan mushola!
                 </p>

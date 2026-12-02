@@ -5,17 +5,72 @@ import {
   CafeReview,
   CreateCafeInput,
   CreateReviewInput,
+  CrowdDensity,
   MapsPlaceCandidate,
+  NoiseLevel,
   PlaceCategory,
+  PlugScore,
   SystemStatus,
   UpdateCafeInput,
+  WifiStability,
 } from '@/types/cafe';
+import { getStoredWritePin } from '@/hooks/useUserRole';
 
 const PRIMARY_API_URL =
   process.env.NEXT_PUBLIC_API_URL || 'https://api.cafepulse.izerworks.my.id';
 const FALLBACK_API_URL = 'https://cafepulse-api.vercel.app';
 
 const LOCAL_REVIEWS_KEY = 'cafepulse_community_reviews_v1';
+
+export function normalizeCrowdDensity(value?: string | null): CrowdDensity {
+  const upper = (value || 'MODERATE').toUpperCase();
+  if (upper === 'LOW') return 'LOW';
+  if (upper === 'FULL' || upper === 'HIGH') return 'FULL';
+  return 'MODERATE';
+}
+
+export function normalizeWifiStability(value?: string | null): WifiStability {
+  const upper = (value || 'FAIR').toUpperCase();
+  if (upper === 'EXCELLENT' || upper === 'GOOD') return 'EXCELLENT';
+  if (upper === 'POOR') return 'POOR';
+  return 'FAIR';
+}
+
+export function normalizePlugScore(value?: string | null): PlugScore {
+  const upper = (value || 'LIMITED').toUpperCase();
+  if (upper === 'PLENTY') return 'PLENTY';
+  if (upper === 'NONE') return 'NONE';
+  return 'LIMITED';
+}
+
+export function normalizeNoiseLevel(value?: string | null): NoiseLevel {
+  const upper = (value || 'MODERATE').toUpperCase();
+  if (upper === 'QUIET') return 'QUIET';
+  if (upper === 'NOISY') return 'NOISY';
+  return 'MODERATE';
+}
+
+export function extractGoogleMapsUrlFromInput(input: string): string | null {
+  const match = input.trim().match(/https?:\/\/[^\s<>"']+/i);
+  if (!match) return null;
+  try {
+    const parsed = new URL(match[0].replace(/[.,);]+$/, ''));
+    const host = parsed.hostname.toLowerCase();
+    const isGmapsHost =
+      host === 'maps.app.goo.gl' ||
+      (host === 'goo.gl' && parsed.pathname.startsWith('/maps')) ||
+      ((host === 'google.com' ||
+        host === 'www.google.com' ||
+        host === 'google.co.id' ||
+        host === 'www.google.co.id') &&
+        (parsed.pathname.startsWith('/maps') || parsed.pathname.startsWith('/url'))) ||
+      host === 'maps.google.com' ||
+      host === 'maps.google.co.id';
+    return isGmapsHost ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
 
 export function inferPlaceCategory(
   name: string,
@@ -70,19 +125,43 @@ export function isPlaceAlreadySynced(
   existingCafes: Cafe[]
 ): boolean {
   const candNorm = candidate.name.toLowerCase().trim();
+  const candPlaceId = candidate.place_id?.trim();
+
   for (const cafe of existingCafes) {
-    const existingNorm = cafe.name.toLowerCase().trim();
-    if (existingNorm.includes(candNorm) || candNorm.includes(existingNorm)) {
+    if (candPlaceId && cafe.google_place_id && cafe.google_place_id === candPlaceId) {
       return true;
     }
-    if (cafe.latitude && cafe.longitude) {
-      const dist = calculateDistanceMeters(
-        candidate.latitude,
-        candidate.longitude,
-        cafe.latitude,
-        cafe.longitude
-      );
-      if (dist < 25) return true;
+
+    const existingNorm = cafe.name.toLowerCase().trim();
+    const hasCoords =
+      typeof cafe.latitude === 'number' &&
+      typeof cafe.longitude === 'number' &&
+      !Number.isNaN(cafe.latitude) &&
+      !Number.isNaN(cafe.longitude);
+
+    const dist = hasCoords
+      ? calculateDistanceMeters(
+          candidate.latitude,
+          candidate.longitude,
+          cafe.latitude,
+          cafe.longitude
+        )
+      : null;
+
+    if (existingNorm === candNorm && (dist === null || dist < 250)) {
+      return true;
+    }
+
+    if (dist !== null) {
+      if (dist < 15) return true;
+      const shorterLen = Math.min(existingNorm.length, candNorm.length);
+      if (
+        dist < 60 &&
+        shorterLen >= 5 &&
+        (existingNorm.includes(candNorm) || candNorm.includes(existingNorm))
+      ) {
+        return true;
+      }
     }
   }
   return false;
@@ -93,13 +172,10 @@ export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
     id: 'gmap-tanaku',
     name: 'Tanaku Kopi Manahan',
     address: 'Jl. Menteri Supeno No. 17, Manahan, Banjarsari, Surakarta',
+    district: 'Banjarsari',
     latitude: -7.5542,
     longitude: 110.8055,
-    opening_hours: '08:00 - 23:00',
-    rating: 4.7,
-    total_reviews: 420,
     google_maps_url: 'https://maps.google.com/?q=Tanaku+Kopi+Manahan+Surakarta',
-    place_id: 'ChIJb6x0tanaku',
     category: 'cafe',
     source: 'google_maps_curated',
   },
@@ -107,13 +183,10 @@ export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
     id: 'gmap-coldnbrew-sr',
     name: "Cold 'N Brew Slamet Riyadi",
     address: 'Jl. Brigjen Slamet Riyadi No. 300, Sriwedari, Laweyan, Surakarta',
+    district: 'Laweyan',
     latitude: -7.5678,
     longitude: 110.8112,
-    opening_hours: '07:00 - 23:59',
-    rating: 4.8,
-    total_reviews: 1250,
     google_maps_url: 'https://maps.google.com/?q=Cold+N+Brew+Slamet+Riyadi+Surakarta',
-    place_id: 'ChIJz8f9coldnbrew',
     category: 'cafe',
     source: 'google_maps_curated',
   },
@@ -121,13 +194,10 @@ export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
     id: 'gmap-natahati',
     name: 'Natahati Coffee & Eatery',
     address: 'Jl. Punggawan No. 6, Punggawan, Banjarsari, Surakarta',
+    district: 'Banjarsari',
     latitude: -7.5588,
     longitude: 110.8174,
-    opening_hours: '08:00 - 22:30',
-    rating: 4.6,
-    total_reviews: 940,
     google_maps_url: 'https://maps.google.com/?q=Natahati+Coffee+Surakarta',
-    place_id: 'ChIJ9x_natahati',
     category: 'cafe',
     source: 'google_maps_curated',
   },
@@ -135,13 +205,10 @@ export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
     id: 'gmap-kopinako',
     name: 'Kopi Nako Solo',
     address: 'Jl. M.T. Haryono No. 10, Manahan, Banjarsari, Surakarta',
+    district: 'Banjarsari',
     latitude: -7.5521,
     longitude: 110.8091,
-    opening_hours: '08:00 - 23:00',
-    rating: 4.7,
-    total_reviews: 810,
     google_maps_url: 'https://maps.google.com/?q=Kopi+Nako+Manahan+Surakarta',
-    place_id: 'ChIJ_kopinako',
     category: 'cafe',
     source: 'google_maps_curated',
   },
@@ -149,13 +216,10 @@ export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
     id: 'gmap-kolektif',
     name: 'Kolektif Coffee & Space',
     address: 'Jl. Teuku Umar No. 48, Keprabon, Banjarsari, Surakarta',
+    district: 'Banjarsari',
     latitude: -7.5691,
     longitude: 110.8224,
-    opening_hours: '09:00 - 22:00',
-    rating: 4.7,
-    total_reviews: 350,
     google_maps_url: 'https://maps.google.com/?q=Kolektif+Coffee+Keprabon+Surakarta',
-    place_id: 'ChIJ_kolektif',
     category: 'cafe',
     source: 'google_maps_curated',
   },
@@ -163,13 +227,10 @@ export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
     id: 'gmap-loske',
     name: 'Loske Coffee Service',
     address: 'Jl. Teuku Umar No. 50, Keprabon, Banjarsari, Surakarta',
+    district: 'Banjarsari',
     latitude: -7.56948,
     longitude: 110.82292,
-    opening_hours: '07:00 - 22:00',
-    rating: 4.8,
-    total_reviews: 620,
     google_maps_url: 'https://maps.google.com/?q=Loske+Coffee+Service+Surakarta',
-    place_id: 'ChIJ_loske',
     category: 'cafe',
     source: 'google_maps_curated',
   },
@@ -177,13 +238,10 @@ export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
     id: 'gmap-sototriwindu',
     name: 'Soto Triwindu Keprabon',
     address: 'Jl. Teuku Umar No. 43, Keprabon, Banjarsari, Surakarta',
+    district: 'Banjarsari',
     latitude: -7.56962,
     longitude: 110.82235,
-    opening_hours: '05:30 - 15:30',
-    rating: 4.7,
-    total_reviews: 3400,
     google_maps_url: 'https://maps.google.com/?q=Soto+Triwindu+Surakarta',
-    place_id: 'ChIJ_sototriwindu',
     category: 'resto',
     source: 'google_maps_curated',
   },
@@ -191,13 +249,10 @@ export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
     id: 'gmap-reddog',
     name: 'REDDog Keprabon Korean',
     address: 'Jl. Ronggowarsito No. 65, Keprabon, Banjarsari, Surakarta',
+    district: 'Banjarsari',
     latitude: -7.56898,
     longitude: 110.82218,
-    opening_hours: '10:00 - 22:00',
-    rating: 4.6,
-    total_reviews: 410,
     google_maps_url: 'https://maps.google.com/?q=RedDog+Keprabon+Surakarta',
-    place_id: 'ChIJ_reddog',
     category: 'resto',
     source: 'google_maps_curated',
   },
@@ -205,13 +260,10 @@ export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
     id: 'gmap-bentokopi',
     name: 'Bento Kopi Solo UNS',
     address: 'Jl. Antariksa II, Kentingan, Jebres, Surakarta',
+    district: 'Jebres',
     latitude: -7.5562,
     longitude: 110.8548,
-    opening_hours: '09:00 - 01:00',
-    rating: 4.6,
-    total_reviews: 730,
     google_maps_url: 'https://maps.google.com/?q=Bento+Kopi+Solo+UNS',
-    place_id: 'ChIJ_bentokopi',
     category: 'warkop',
     source: 'google_maps_curated',
   },
@@ -219,13 +271,10 @@ export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
     id: 'gmap-wedanganpendopo',
     name: 'Wedangan Pendopo Mangkunegaran',
     address: 'Jl. Sugiyopranoto No. 20, Keprabon, Banjarsari, Surakarta',
+    district: 'Banjarsari',
     latitude: -7.5679,
     longitude: 110.8252,
-    opening_hours: '16:00 - 23:59',
-    rating: 4.6,
-    total_reviews: 1180,
     google_maps_url: 'https://maps.google.com/?q=Wedangan+Pendopo+Surakarta',
-    place_id: 'ChIJ_wedanganpendopo',
     category: 'warkop',
     source: 'google_maps_curated',
   },
@@ -233,13 +282,10 @@ export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
     id: 'gmap-warmindouns',
     name: 'Warkop & Warmindo Surya Kentingan',
     address: 'Jl. Surya Utama, Jebres, Belakang Kampus UNS, Surakarta',
+    district: 'Jebres',
     latitude: -7.5575,
     longitude: 110.8581,
-    opening_hours: '07:00 - 02:00',
-    rating: 4.5,
-    total_reviews: 290,
     google_maps_url: 'https://maps.google.com/?q=Warmindo+Kentingan+UNS+Surakarta',
-    place_id: 'ChIJ_warmindouns',
     category: 'warkop',
     source: 'google_maps_curated',
   },
@@ -247,13 +293,10 @@ export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
     id: 'gmap-sekutu',
     name: 'Sekutu Kopi Laweyan',
     address: 'Jl. Dr. Rajiman No. 450, Bumi, Laweyan, Surakarta',
+    district: 'Laweyan',
     latitude: -7.5715,
     longitude: 110.7955,
-    opening_hours: '09:00 - 23:00',
-    rating: 4.7,
-    total_reviews: 580,
     google_maps_url: 'https://maps.google.com/?q=Sekutu+Kopi+Laweyan+Surakarta',
-    place_id: 'ChIJ_sekutu',
     category: 'cafe',
     source: 'google_maps_curated',
   },
@@ -261,13 +304,10 @@ export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
     id: 'gmap-bhumi',
     name: 'Bhumi Kopi Kotabarat',
     address: 'Jl. Dr. Moewardi No. 42, Mangkubumen, Banjarsari, Surakarta',
+    district: 'Banjarsari',
     latitude: -7.5618,
     longitude: 110.8068,
-    opening_hours: '08:00 - 23:00',
-    rating: 4.6,
-    total_reviews: 490,
     google_maps_url: 'https://maps.google.com/?q=Bhumi+Kopi+Kotabarat+Surakarta',
-    place_id: 'ChIJ_bhumikopi',
     category: 'cafe',
     source: 'google_maps_curated',
   },
@@ -275,13 +315,10 @@ export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
     id: 'gmap-arahkopi',
     name: 'Arah Kopi Kentingan UNS',
     address: 'Jl. Ki Hajar Dewantara No. 35, Jebres, Surakarta',
+    district: 'Jebres',
     latitude: -7.5584,
     longitude: 110.8562,
-    opening_hours: '08:00 - 23:00',
-    rating: 4.5,
-    total_reviews: 310,
     google_maps_url: 'https://maps.google.com/?q=Arah+Kopi+Kentingan+UNS+Surakarta',
-    place_id: 'ChIJ_arahkopi',
     category: 'cafe',
     source: 'google_maps_curated',
   },
@@ -289,13 +326,10 @@ export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
     id: 'gmap-selaras',
     name: 'Selaras Coffee & Space Solo',
     address: 'Jl. Kenanga No. 22, Purwosari, Laweyan, Surakarta',
+    district: 'Laweyan',
     latitude: -7.5645,
     longitude: 110.8012,
-    opening_hours: '08:00 - 23:00',
-    rating: 4.7,
-    total_reviews: 440,
     google_maps_url: 'https://maps.google.com/?q=Selaras+Coffee+Purwosari+Surakarta',
-    place_id: 'ChIJ_selaras',
     category: 'cafe',
     source: 'google_maps_curated',
   },
@@ -303,13 +337,10 @@ export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
     id: 'gmap-halojae',
     name: 'Halo Jae Coffee & Space',
     address: 'Jl. Kahuripan No. 12, Sumber, Banjarsari, Surakarta',
+    district: 'Banjarsari',
     latitude: -7.5458,
     longitude: 110.8123,
-    opening_hours: '09:00 - 23:00',
-    rating: 4.7,
-    total_reviews: 510,
     google_maps_url: 'https://maps.google.com/?q=Halo+Jae+Coffee+Sumber+Surakarta',
-    place_id: 'ChIJ_halojae',
     category: 'cafe',
     source: 'google_maps_curated',
   },
@@ -354,47 +385,72 @@ export function deleteLocalReview(cafeId: number, reviewId: number) {
   }
 }
 
+class ApiClientError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function buildRequestHeaders(options?: RequestInit): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options?.headers as Record<string, string>) || {}),
+  };
+  const method = (options?.method || 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') {
+    const pin = getStoredWritePin();
+    if (pin) {
+      headers['X-CafePulse-Pin'] = pin;
+    }
+  }
+  return headers;
+}
+
 async function fetchWithFallback<T>(
   endpoint: string,
   options?: RequestInit
 ): Promise<T> {
+  const headers = buildRequestHeaders(options);
   const urlPrimary = `${PRIMARY_API_URL}${endpoint}`;
-  try {
-    const res = await fetch(urlPrimary, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(options?.headers || {}),
-      },
-    });
 
+  try {
+    const res = await fetch(urlPrimary, { ...options, headers });
     if (!res.ok) {
       const errorBody = await res.json().catch(() => null);
-      throw new Error(
-        errorBody?.message || `HTTP error ${res.status}: ${res.statusText}`
+      const err = new ApiClientError(
+        errorBody?.message || `HTTP error ${res.status}: ${res.statusText}`,
+        res.status
       );
+      // Do not retry client validation / auth / duplicate errors on fallback host
+      if (res.status >= 400 && res.status < 500 && res.status !== 404) {
+        throw err;
+      }
+      throw err;
     }
-
     return await res.json();
   } catch (primaryErr) {
+    if (
+      primaryErr instanceof ApiClientError &&
+      primaryErr.status >= 400 &&
+      primaryErr.status < 500 &&
+      primaryErr.status !== 404
+    ) {
+      throw primaryErr;
+    }
+
     console.warn(`Primary API ${urlPrimary} failed, attempting fallback...`, primaryErr);
 
     const urlFallback = `${FALLBACK_API_URL}${endpoint}`;
-    const fallbackRes = await fetch(urlFallback, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(options?.headers || {}),
-      },
-    });
-
+    const fallbackRes = await fetch(urlFallback, { ...options, headers });
     if (!fallbackRes.ok) {
       const errorBody = await fallbackRes.json().catch(() => null);
-      throw new Error(
-        errorBody?.message || `Fallback API failed with HTTP ${fallbackRes.status}`
+      throw new ApiClientError(
+        errorBody?.message || `Fallback API failed with HTTP ${fallbackRes.status}`,
+        fallbackRes.status
       );
     }
-
     return await fallbackRes.json();
   }
 }
@@ -409,11 +465,15 @@ export const api = {
   async getCafes(params?: {
     q?: string;
     crowd_density?: string;
+    category?: string;
   }): Promise<CafeListResponse> {
     const query = new URLSearchParams();
     if (params?.q) query.append('q', params.q);
-    if (params?.crowd_density && params?.crowd_density !== 'ALL') {
-      query.append('crowd_density', params.crowd_density);
+    if (params?.crowd_density && params.crowd_density !== 'ALL') {
+      query.append('crowd_density', normalizeCrowdDensity(params.crowd_density));
+    }
+    if (params?.category && params.category !== 'ALL') {
+      query.append('category', params.category.toUpperCase());
     }
 
     const qs = query.toString();
@@ -421,23 +481,38 @@ export const api = {
     return fetchWithFallback<CafeListResponse>(endpoint);
   },
 
-  // Fetch single cafe details including reviews (merged with community local reviews)
+  // Fetch single cafe details including reviews (merged with offline local reviews if any)
   async getCafeById(id: number): Promise<CafeDetailResponse> {
     const response = await fetchWithFallback<CafeDetailResponse>(`/api/cafes/${id}`);
     const localRevs = getLocalReviews(id);
-    if (response?.data && localRevs.length > 0) {
+    if (response?.data) {
       const apiRevs = response.data.reviews || [];
-      response.data.reviews = [...localRevs, ...apiRevs];
-      response.data.total_reviews = response.data.reviews.length;
+      if (localRevs.length > 0) {
+        const dedupedLocal = localRevs.filter(
+          (lr) => !apiRevs.some((ar) => ar.comment === lr.comment && ar.rating === lr.rating)
+        );
+        response.data.reviews = [...dedupedLocal, ...apiRevs];
+        response.data.total_reviews = response.data.reviews.length;
+      }
     }
     return response;
   },
 
   // Register a new cafe workspace
   async createCafe(payload: CreateCafeInput): Promise<{ data: Cafe; status: string }> {
+    const normalizedPayload: CreateCafeInput = {
+      ...payload,
+      crowd_density: normalizeCrowdDensity(payload.crowd_density),
+      amenities: {
+        ...payload.amenities,
+        wifi_stability: normalizeWifiStability(payload.amenities.wifi_stability),
+        plug_score: normalizePlugScore(payload.amenities.plug_score),
+        noise_level: normalizeNoiseLevel(payload.amenities.noise_level),
+      },
+    };
     return fetchWithFallback<{ data: Cafe; status: string }>('/api/cafes', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify(normalizedPayload),
     });
   },
 
@@ -446,9 +521,27 @@ export const api = {
     id: number,
     payload: UpdateCafeInput
   ): Promise<{ data: Cafe; status: string }> {
+    const normalized: UpdateCafeInput = { ...payload };
+    if (normalized.crowd_density) {
+      normalized.crowd_density = normalizeCrowdDensity(normalized.crowd_density);
+    }
+    if (normalized.amenities) {
+      normalized.amenities = { ...normalized.amenities };
+      if (normalized.amenities.wifi_stability) {
+        normalized.amenities.wifi_stability = normalizeWifiStability(
+          normalized.amenities.wifi_stability
+        );
+      }
+      if (normalized.amenities.plug_score) {
+        normalized.amenities.plug_score = normalizePlugScore(normalized.amenities.plug_score);
+      }
+      if (normalized.amenities.noise_level) {
+        normalized.amenities.noise_level = normalizeNoiseLevel(normalized.amenities.noise_level);
+      }
+    }
     return fetchWithFallback<{ data: Cafe; status: string }>(`/api/cafes/${id}`, {
       method: 'PUT',
-      body: JSON.stringify(payload),
+      body: JSON.stringify(normalized),
     });
   },
 
@@ -463,44 +556,55 @@ export const api = {
   async submitReview(
     cafeId: number,
     payload: CreateReviewInput
-  ): Promise<{ status: string; review: CafeReview }> {
-    const newReview: CafeReview = {
-      id: Date.now(),
-      cafe_id: cafeId,
-      reviewer_name: payload.reviewer_name,
-      rating: payload.rating,
-      comment: payload.comment,
-      verified_wifi_speed: payload.verified_wifi_speed,
-      verified_crowd: payload.verified_crowd,
-      created_at: new Date().toISOString(),
+  ): Promise<{ status: string; review: CafeReview; persistedRemote: boolean }> {
+    const normalizedPayload: CreateReviewInput = {
+      ...payload,
+      verified_crowd: payload.verified_crowd
+        ? normalizeCrowdDensity(payload.verified_crowd)
+        : undefined,
     };
 
-    // Save locally so the contributor immediately sees their review
-    saveLocalReview(cafeId, newReview);
-
-    // Also try POSTing to backend review endpoint if available, or sync live telemetry via PUT
     try {
-      await fetchWithFallback(`/api/cafes/${cafeId}/reviews`, {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
+      const res = await fetchWithFallback<{ status: string; review: CafeReview }>(
+        `/api/cafes/${cafeId}/reviews`,
+        {
+          method: 'POST',
+          body: JSON.stringify(normalizedPayload),
+        }
+      );
+      if (res?.review) {
+        return { status: 'success', review: res.review, persistedRemote: true };
+      }
     } catch {
-      // Sync verified crowd & Wi-Fi speed directly to the cafe record on the backend API
-      const updatePayload: UpdateCafeInput = {};
-      if (payload.verified_crowd) {
-        updatePayload.crowd_density = payload.verified_crowd;
-      }
-      if (payload.verified_wifi_speed && payload.verified_wifi_speed > 0) {
-        updatePayload.amenities = {
-          wifi_speed_mbps: payload.verified_wifi_speed,
-        };
-      }
-      if (Object.keys(updatePayload).length > 0) {
-        await api.updateCafe(cafeId, updatePayload).catch(() => null);
-      }
+      // Fall back to local archive + telemetry update when remote /reviews isn't available yet
     }
 
-    return { status: 'success', review: newReview };
+    const localReview: CafeReview = {
+      id: Date.now(),
+      cafe_id: cafeId,
+      reviewer_name: normalizedPayload.reviewer_name,
+      rating: normalizedPayload.rating,
+      comment: normalizedPayload.comment,
+      verified_wifi_speed: normalizedPayload.verified_wifi_speed,
+      verified_crowd: normalizedPayload.verified_crowd,
+      created_at: new Date().toISOString(),
+    };
+    saveLocalReview(cafeId, localReview);
+
+    const updatePayload: UpdateCafeInput = {};
+    if (normalizedPayload.verified_crowd) {
+      updatePayload.crowd_density = normalizedPayload.verified_crowd;
+    }
+    if (normalizedPayload.verified_wifi_speed && normalizedPayload.verified_wifi_speed > 0) {
+      updatePayload.amenities = {
+        wifi_speed_mbps: normalizedPayload.verified_wifi_speed,
+      };
+    }
+    if (Object.keys(updatePayload).length > 0) {
+      await api.updateCafe(cafeId, updatePayload).catch(() => null);
+    }
+
+    return { status: 'success', review: localReview, persistedRemote: false };
   },
 
   // Reverse geocode & snap to nearby POI (Cafe, Warkop, Resto) in Surakarta
@@ -508,7 +612,6 @@ export const api = {
     lat: number,
     lng: number
   ): Promise<{ name: string; address: string; category: PlaceCategory; opening_hours?: string }> {
-    // 1. Check if click is right on top of a known curated Solo place (< 55m)
     for (const curated of CURATED_SOLO_PLACES) {
       if (calculateDistanceMeters(lat, lng, curated.latitude, curated.longitude) < 55) {
         return {
@@ -520,7 +623,6 @@ export const api = {
       }
     }
 
-    // 2. Check Overpass API for exact nearby POI within 45 meters (Cafe / Warkop / Resto)
     try {
       const overpassQuery = `[out:json][timeout:4];(node(around:45,${lat},${lng})["name"];way(around:45,${lat},${lng})["name"];);out center 5;`;
       const ovRes = await fetch(
@@ -551,7 +653,6 @@ export const api = {
       // continue to Nominatim fallback
     }
 
-    // 3. Nominatim zoom=18 reverse geocode
     try {
       const res = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&namedetails=1`,
@@ -630,7 +731,6 @@ export const api = {
         const lon = el.lon ?? el.center?.lon;
         if (typeof lat !== 'number' || typeof lon !== 'number') continue;
 
-        // Avoid duplicates with curated or already added items
         const isDup = discovered.some(
           (d) =>
             d.name.toLowerCase() === name.toLowerCase() ||
@@ -670,89 +770,68 @@ export const api = {
     }
   },
 
-  // Parse a Google Maps URL (or share link) to extract real place metadata via server resolver
+  // Parse a Google Maps URL (or mobile share snippet) via Backend API -> Next.js SSRF-safe fallback
   async parseGoogleMapsUrl(input: string): Promise<MapsPlaceCandidate | null> {
     const trimmed = input.trim();
-    if (
-      !trimmed.includes('google.com/maps') &&
-      !trimmed.includes('maps.app.goo.gl') &&
-      !trimmed.includes('goo.gl/maps')
-    ) {
+    const extracted = extractGoogleMapsUrlFromInput(trimmed);
+    if (!extracted) {
       return null;
     }
 
-    // Call server-side API parser (handles redirect unshortening & exact coordinates)
+    // 1. Try primary Flask backend /api/gmaps/parse first if deployed
     try {
-      const res = await fetch('/api/gmaps/parse', {
+      const backendRes = await fetch(`${PRIMARY_API_URL}/api/gmaps/parse`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: trimmed }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.candidate) {
-          return data.candidate;
+      if (backendRes.ok) {
+        const data = await backendRes.json();
+        if (data?.candidate) {
+          return {
+            ...data.candidate,
+            already_synced: Boolean(data.already_synced),
+          };
         }
+      } else if (backendRes.status === 400 || backendRes.status === 422) {
+        const errBody = await backendRes.json().catch(() => null);
+        throw new Error(errBody?.message || errBody?.error || 'Tautan Google Maps tidak dapat diurai.');
       }
     } catch (err) {
-      console.warn('Server parse route unreachable, fallback to client regex:', err);
+      // Only propagate validation errors; otherwise fall back to Next.js /api/gmaps/parse
+      if (err instanceof Error && !err.message.includes('fetch') && !err.message.includes('Network')) {
+        if (
+          err.message.includes('Tautan') ||
+          err.message.includes('domain') ||
+          err.message.includes('diizinkan')
+        ) {
+          throw err;
+        }
+      }
     }
 
-    // Local regex fallback without fabricated ratings
-    const placeRegex = /\/place\/([^/@]+)(?:.*@(-?\d+\.\d+),(-?\d+\.\d+))?/;
-    const placeMatch = trimmed.match(placeRegex);
-
-    if (placeMatch) {
-      const rawName = decodeURIComponent(placeMatch[1].replace(/\+/g, ' '));
-      const lat = placeMatch[2] ? parseFloat(placeMatch[2]) : -7.562;
-      const lng = placeMatch[3] ? parseFloat(placeMatch[3]) : 110.818;
-      return {
-        id: `gmap-link-${Date.now()}`,
-        name: rawName,
-        address: `${rawName}, Surakarta`,
-        latitude: lat,
-        longitude: lng,
-        google_maps_url: trimmed,
-        category: inferPlaceCategory(rawName),
-        source: 'google_maps_link',
-      };
+    // 2. Fallback to Next.js Server Route /api/gmaps/parse
+    const localRes = await fetch('/api/gmaps/parse', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: trimmed }),
+    });
+    const localData = await localRes.json().catch(() => null);
+    if (!localRes.ok) {
+      throw new Error(localData?.error || 'Tautan Google Maps tidak dapat diurai.');
     }
-
-    const qCoordsRegex = /[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/;
-    const qCoordsMatch = trimmed.match(qCoordsRegex);
-    if (qCoordsMatch) {
-      const lat = parseFloat(qCoordsMatch[1]);
-      const lng = parseFloat(qCoordsMatch[2]);
-      return {
-        id: `gmap-coords-${Date.now()}`,
-        name: 'Titik dari Tautan Google Maps',
-        address: `Surakarta (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
-        latitude: lat,
-        longitude: lng,
-        google_maps_url: trimmed,
-        category: 'cafe',
-        source: 'google_maps_link',
-      };
-    }
-
-    return null;
+    return localData?.candidate || null;
   },
 
   // Search cafes in Surakarta from Google Maps Curated Directory + Links + OpenStreetMap Nominatim
   async searchSoloPlacesFromMaps(query: string): Promise<MapsPlaceCandidate[]> {
     const q = query.trim().toLowerCase();
 
-    // 1. Check if user pasted a Google Maps URL
-    if (
-      query.includes('google.com/maps') ||
-      query.includes('maps.app.goo.gl') ||
-      query.includes('goo.gl/maps')
-    ) {
+    if (extractGoogleMapsUrlFromInput(query)) {
       const parsed = await api.parseGoogleMapsUrl(query);
       if (parsed) return [parsed];
     }
 
-    // 2. Filter curated Google Maps places
     const matchedCurated = CURATED_SOLO_PLACES.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
@@ -794,7 +873,6 @@ export const api = {
         };
       });
 
-      // Deduplicate by name
       const combined = [...matchedCurated];
       for (const item of osmResults) {
         if (!combined.some((c) => c.name.toLowerCase() === item.name.toLowerCase())) {

@@ -2,7 +2,11 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { api, CURATED_SOLO_PLACES } from '@/lib/api';
+import {
+  api,
+  CURATED_SOLO_PLACES,
+  extractGoogleMapsUrlFromInput,
+} from '@/lib/api';
 import {
   CreateCafeInput,
   CrowdDensity,
@@ -11,7 +15,7 @@ import {
   PlugScore,
   WifiStability,
 } from '@/types/cafe';
-import { X, Plus, AlertCircle, Loader2, Search, MapPin, Sparkles, Check } from 'lucide-react';
+import { X, Plus, AlertCircle, Loader2, Search, MapPin, Sparkles, Check, AlertTriangle } from 'lucide-react';
 
 interface AddCafeModalProps {
   isOpen: boolean;
@@ -19,11 +23,20 @@ interface AddCafeModalProps {
   initialCandidate?: MapsPlaceCandidate | null;
 }
 
-export default function AddCafeModal({
-  isOpen,
+function toBackendCategory(cat?: string): 'CAFE' | 'WARKOP' | 'RESTO' {
+  const upper = (cat || 'CAFE').toUpperCase();
+  if (upper === 'WARKOP') return 'WARKOP';
+  if (upper === 'RESTO') return 'RESTO';
+  return 'CAFE';
+}
+
+function AddCafeModalContent({
   onClose,
   initialCandidate,
-}: AddCafeModalProps) {
+}: {
+  onClose: () => void;
+  initialCandidate?: MapsPlaceCandidate | null;
+}) {
   const queryClient = useQueryClient();
 
   const [mapsQuery, setMapsQuery] = useState('');
@@ -33,6 +46,9 @@ export default function AddCafeModal({
   const [isSearchingMaps, setIsSearchingMaps] = useState(false);
   const [isConvertingLink, setIsConvertingLink] = useState(false);
   const [conversionSuccessMsg, setConversionSuccessMsg] = useState<string | null>(null);
+  const [isCoordEstimated, setIsCoordEstimated] = useState<boolean>(
+    Boolean(initialCandidate?.coordinate_estimated)
+  );
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(
     initialCandidate?.id || null
   );
@@ -42,6 +58,10 @@ export default function AddCafeModal({
     address: initialCandidate?.address || '',
     opening_hours: initialCandidate?.opening_hours || '08:00 - 23:00',
     crowd_density: 'LOW',
+    category: toBackendCategory(initialCandidate?.category),
+    district: initialCandidate?.district || undefined,
+    google_place_id: initialCandidate?.place_id || undefined,
+    google_maps_url: initialCandidate?.google_maps_url || undefined,
     latitude: initialCandidate?.latitude ?? -7.565,
     longitude: initialCandidate?.longitude ?? 110.828,
     amenities: {
@@ -58,19 +78,18 @@ export default function AddCafeModal({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    document.body.style.overflow = isOpen ? 'hidden' : 'unset';
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) onClose();
+      if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = 'unset';
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose]);
+  }, [onClose]);
 
   const handleSelectPlace = useCallback((place: MapsPlaceCandidate) => {
     setSelectedPlaceId(place.id);
+    setIsCoordEstimated(Boolean(place.coordinate_estimated));
     setFormData((prev) => ({
       ...prev,
       name: place.name,
@@ -78,6 +97,10 @@ export default function AddCafeModal({
       latitude: place.latitude,
       longitude: place.longitude,
       opening_hours: place.opening_hours || prev.opening_hours,
+      category: toBackendCategory(place.category),
+      district: place.district || undefined,
+      google_place_id: place.place_id || undefined,
+      google_maps_url: place.google_maps_url || undefined,
     }));
   }, []);
 
@@ -118,12 +141,7 @@ export default function AddCafeModal({
     let active = true;
     const query = mapsQuery.trim();
 
-    // Skip text search if it's a URL
-    if (
-      query.includes('maps.app.goo.gl') ||
-      query.includes('google.com/maps') ||
-      query.includes('goo.gl/maps')
-    ) {
+    if (extractGoogleMapsUrlFromInput(query)) {
       return;
     }
 
@@ -160,8 +178,6 @@ export default function AddCafeModal({
     },
   });
 
-  if (!isOpen) return null;
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name.trim() || !formData.address.trim()) {
@@ -173,26 +189,29 @@ export default function AddCafeModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
-      {/* Backdrop */}
       <div
         className="fixed inset-0 bg-roast-950/50 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
 
-      {/* Modal Dialog */}
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-xl flex-col rounded-2xl border border-canvas-border bg-white text-roast-900 shadow-2xl overflow-hidden">
-        {/* Header */}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-cafe-title"
+        className="relative z-10 flex max-h-[90vh] w-full max-w-xl flex-col rounded-2xl border border-canvas-border bg-white text-roast-900 shadow-2xl overflow-hidden"
+      >
         <div className="flex items-center justify-between border-b border-canvas-border bg-canvas-surface px-6 py-4">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-bold text-roast-900">
+            <h1 id="add-cafe-title" className="text-sm font-bold text-roast-900">
               {initialCandidate
                 ? `Audit & Tambah ke Database: ${initialCandidate.name}`
                 : 'Tambah & Sinkronkan Kafe Baru'}
-            </span>
+            </h1>
             <span className="text-xs font-mono text-roast-400">/ Surakarta</span>
           </div>
 
           <button
+            type="button"
             onClick={onClose}
             aria-label="Tutup modal"
             className="flex h-7 w-7 items-center justify-center rounded-full border border-canvas-border text-roast-400 hover:text-roast-900 hover:border-canvas-border-hover transition-colors"
@@ -201,8 +220,7 @@ export default function AddCafeModal({
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="overflow-y-auto p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="overflow-y-auto overscroll-contain p-6 space-y-4">
           {initialCandidate && (
             <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-roast-800 flex items-start gap-2.5">
               <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -216,6 +234,16 @@ export default function AddCafeModal({
               </div>
             </div>
           )}
+
+          {isCoordEstimated && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-50 p-3 text-xs text-amber-900 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                Koordinat masih estimasi area Solo. Mohon periksa atau sesuaikan angka Latitude &amp; Longitude sebelum menyimpan.
+              </span>
+            </div>
+          )}
+
           {/* Maps Auto-Import & Link Converter Section */}
           <div className="rounded-2xl border border-rose-500/30 bg-canvas-surface p-4 space-y-3">
             <div className="flex items-center justify-between">
@@ -231,13 +259,17 @@ export default function AddCafeModal({
                 type="text"
                 value={mapsQuery}
                 onChange={(e) => setMapsQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    if (extractGoogleMapsUrlFromInput(mapsQuery)) {
+                      handleConvertGmapsLink();
+                    }
+                  }
+                }}
                 onPaste={(e) => {
                   const pasted = e.clipboardData.getData('text');
-                  if (
-                    pasted.includes('maps.app.goo.gl') ||
-                    pasted.includes('google.com/maps') ||
-                    pasted.includes('goo.gl/maps')
-                  ) {
+                  if (extractGoogleMapsUrlFromInput(pasted)) {
                     setMapsQuery(pasted);
                     handleConvertGmapsLink(pasted);
                   }
@@ -290,11 +322,6 @@ export default function AddCafeModal({
                         <div className="text-xs font-bold truncate flex items-center gap-1.5">
                           <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
                           <span>{place.name}</span>
-                          {place.rating && (
-                            <span className="text-[10px] font-mono text-amber-600 font-normal">
-                              ★ {place.rating.toFixed(1)}
-                            </span>
-                          )}
                         </div>
                         <p className="text-[10px] text-roast-500 truncate pl-4">{place.address}</p>
                       </div>
@@ -315,31 +342,56 @@ export default function AddCafeModal({
           </div>
 
           {errorMessage && (
-            <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+            <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-500" />
               <span>{errorMessage}</span>
             </div>
           )}
 
-          <div>
-            <label className="block text-xs font-semibold text-roast-850 mb-1.5">
-              Nama Kafe *
-            </label>
-            <input
-              type="text"
-              required
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              placeholder="Contoh: Tanaku Kopi & Coworking"
-              className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3.5 py-2.5 text-xs text-roast-900 placeholder-roast-400 outline-none transition-all focus:border-crema-500 focus:ring-2 focus:ring-crema-500/15"
-            />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <label htmlFor="add-cafe-name" className="block text-xs font-semibold text-roast-850 mb-1.5">
+                Nama Kafe *
+              </label>
+              <input
+                id="add-cafe-name"
+                type="text"
+                required
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                placeholder="Contoh: Tanaku Kopi & Coworking"
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3.5 py-2.5 text-xs text-roast-900 placeholder-roast-400 outline-none transition-all focus:border-crema-500 focus:ring-2 focus:ring-crema-500/15"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="add-cafe-category" className="block text-xs font-semibold text-roast-850 mb-1.5">
+                Kategori
+              </label>
+              <select
+                id="add-cafe-category"
+                value={formData.category || 'CAFE'}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    category: e.target.value as 'CAFE' | 'WARKOP' | 'RESTO',
+                  })
+                }
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2.5 text-xs text-roast-900 outline-none transition-all focus:border-crema-500 focus:ring-2 focus:ring-crema-500/15"
+              >
+                <option value="CAFE">Kafe &amp; Coffee</option>
+                <option value="WARKOP">Warkop &amp; Wedangan</option>
+                <option value="RESTO">Resto &amp; Eatery</option>
+              </select>
+            </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-roast-850 mb-1.5">
+            <label htmlFor="add-cafe-address" className="block text-xs font-semibold text-roast-850 mb-1.5">
               Alamat Lengkap *
             </label>
             <input
+              id="add-cafe-address"
               type="text"
               required
               value={formData.address}
@@ -351,26 +403,34 @@ export default function AddCafeModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-mono text-roast-500 mb-1">
+              <label htmlFor="add-cafe-lat" className="block text-[11px] font-mono text-roast-500 mb-1">
                 Latitude (Peta)
               </label>
               <input
+                id="add-cafe-lat"
                 type="number"
                 step="any"
                 value={formData.latitude}
-                onChange={(e) => setFormData({ ...formData, latitude: Number(e.target.value) })}
+                onChange={(e) => {
+                  setIsCoordEstimated(false);
+                  setFormData({ ...formData, latitude: Number(e.target.value) });
+                }}
                 className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2 text-xs font-mono text-roast-800 outline-none focus:border-crema-500"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-mono text-roast-500 mb-1">
+              <label htmlFor="add-cafe-lng" className="block text-[11px] font-mono text-roast-500 mb-1">
                 Longitude (Peta)
               </label>
               <input
+                id="add-cafe-lng"
                 type="number"
                 step="any"
                 value={formData.longitude}
-                onChange={(e) => setFormData({ ...formData, longitude: Number(e.target.value) })}
+                onChange={(e) => {
+                  setIsCoordEstimated(false);
+                  setFormData({ ...formData, longitude: Number(e.target.value) });
+                }}
                 className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2 text-xs font-mono text-roast-800 outline-none focus:border-crema-500"
               />
             </div>
@@ -378,10 +438,11 @@ export default function AddCafeModal({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-roast-850 mb-1.5">
+              <label htmlFor="add-cafe-hours" className="block text-xs font-semibold text-roast-850 mb-1.5">
                 Jam Operasional
               </label>
               <input
+                id="add-cafe-hours"
                 type="text"
                 value={formData.opening_hours}
                 onChange={(e) => setFormData({ ...formData, opening_hours: e.target.value })}
@@ -391,10 +452,11 @@ export default function AddCafeModal({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-roast-850 mb-1.5">
+              <label htmlFor="add-cafe-crowd" className="block text-xs font-semibold text-roast-850 mb-1.5">
                 Rata-rata Keramaian
               </label>
               <select
+                id="add-cafe-crowd"
                 value={formData.crowd_density}
                 onChange={(e) =>
                   setFormData({
@@ -406,20 +468,21 @@ export default function AddCafeModal({
               >
                 <option value="LOW">Sepi (Kondusif untuk fokus)</option>
                 <option value="MODERATE">Sedang (Santai)</option>
-                <option value="HIGH">Ramai (Sosial)</option>
+                <option value="FULL">Ramai (Sosial / Penuh)</option>
               </select>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 border-t border-canvas-border pt-3">
             <div>
-              <label className="block text-xs font-semibold text-roast-850 mb-1.5">
+              <label htmlFor="add-cafe-wifi" className="block text-xs font-semibold text-roast-850 mb-1.5">
                 Kecepatan Wi-Fi (Mbps)
               </label>
               <input
+                id="add-cafe-wifi"
                 type="number"
                 min="0"
-                max="1000"
+                max="10000"
                 value={formData.amenities.wifi_speed_mbps}
                 onChange={(e) =>
                   setFormData({
@@ -435,10 +498,11 @@ export default function AddCafeModal({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-roast-850 mb-1.5">
+              <label htmlFor="add-cafe-stability" className="block text-xs font-semibold text-roast-850 mb-1.5">
                 Stabilitas Koneksi
               </label>
               <select
+                id="add-cafe-stability"
                 value={formData.amenities.wifi_stability}
                 onChange={(e) =>
                   setFormData({
@@ -452,8 +516,7 @@ export default function AddCafeModal({
                 className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3.5 py-2.5 text-xs text-roast-900 outline-none transition-all focus:border-crema-500 focus:ring-2 focus:ring-crema-500/15"
               >
                 <option value="EXCELLENT">Sangat Stabil (Lancar rapat video)</option>
-                <option value="GOOD">Stabil</option>
-                <option value="FAIR">Cukup</option>
+                <option value="FAIR">Cukup Stabil</option>
                 <option value="POOR">Kurang Stabil</option>
               </select>
             </div>
@@ -461,10 +524,11 @@ export default function AddCafeModal({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-roast-850 mb-1.5">
+              <label htmlFor="add-cafe-plug" className="block text-xs font-semibold text-roast-850 mb-1.5">
                 Colokan Listrik
               </label>
               <select
+                id="add-cafe-plug"
                 value={formData.amenities.plug_score}
                 onChange={(e) =>
                   setFormData({
@@ -478,17 +542,17 @@ export default function AddCafeModal({
                 className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3.5 py-2.5 text-xs text-roast-900 outline-none transition-all focus:border-crema-500 focus:ring-2 focus:ring-crema-500/15"
               >
                 <option value="PLENTY">Banyak (Tersedia di tiap meja)</option>
-                <option value="MODERATE">Sedang (Di area tertentu)</option>
-                <option value="LIMITED">Terbatas</option>
+                <option value="LIMITED">Terbatas (Area tertentu)</option>
                 <option value="NONE">Tidak Ada</option>
               </select>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-roast-850 mb-1.5">
+              <label htmlFor="add-cafe-noise" className="block text-xs font-semibold text-roast-850 mb-1.5">
                 Kebisingan Suasana
               </label>
               <select
+                id="add-cafe-noise"
                 value={formData.amenities.noise_level}
                 onChange={(e) =>
                   setFormData({
@@ -509,9 +573,9 @@ export default function AddCafeModal({
           </div>
 
           <div className="pt-2">
-            <label className="block text-xs font-semibold text-roast-850 mb-2">
+            <span className="block text-xs font-semibold text-roast-850 mb-2">
               Kelengkapan Fasilitas
-            </label>
+            </span>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs">
               <label className="flex items-center gap-2 rounded-xl border border-canvas-border bg-canvas-surface p-3 cursor-pointer hover:bg-canvas-surface-warm transition-colors">
                 <input
@@ -591,5 +655,21 @@ export default function AddCafeModal({
         </form>
       </div>
     </div>
+  );
+}
+
+export default function AddCafeModal({
+  isOpen,
+  onClose,
+  initialCandidate,
+}: AddCafeModalProps) {
+  if (!isOpen) return null;
+
+  return (
+    <AddCafeModalContent
+      key={initialCandidate?.id || 'manual-new-cafe'}
+      onClose={onClose}
+      initialCandidate={initialCandidate}
+    />
   );
 }

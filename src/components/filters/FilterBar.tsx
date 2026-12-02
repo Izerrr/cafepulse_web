@@ -30,14 +30,11 @@ export default function FilterBar({
   return (
     <div className="border-b border-canvas-border bg-canvas-bg p-4 sm:p-6">
       <div className="mx-auto max-w-7xl">
-        
-        {/* Search bar & results count */}
         <div className="flex flex-col gap-3.5 md:flex-row md:items-center md:justify-between">
-          
           <div className="relative flex-1 max-w-xl">
             <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-roast-400" />
             <input
-              type="text"
+              type="search"
               value={filters.search}
               onChange={(e) =>
                 onChange((prev: FilterState) => ({ ...prev, search: e.target.value }))
@@ -47,6 +44,8 @@ export default function FilterBar({
             />
             {filters.search && (
               <button
+                type="button"
+                aria-label="Hapus pencarian"
                 onClick={() => onChange((prev: FilterState) => ({ ...prev, search: '' }))}
                 className="absolute right-3.5 top-1/2 -translate-y-1/2 text-roast-400 hover:text-roast-900"
               >
@@ -62,6 +61,7 @@ export default function FilterBar({
 
             {isFiltered && (
               <button
+                type="button"
                 onClick={onReset}
                 className="flex items-center gap-1.5 rounded-full border border-canvas-border bg-white px-3.5 py-1.5 text-xs font-medium text-roast-700 transition-colors hover:border-canvas-border-hover hover:text-roast-900 shadow-xs"
               >
@@ -70,19 +70,17 @@ export default function FilterBar({
               </button>
             )}
           </div>
-
         </div>
 
-        {/* Filter Chips */}
         <div className="mt-4 flex flex-wrap items-center gap-2 pt-3.5 border-t border-canvas-border text-xs">
-          
           <span className="text-roast-400 text-[11px] font-mono mr-1">
             Keramaian:
           </span>
-          {(['ALL', 'LOW', 'MODERATE'] as const).map((density) => {
+          {(['ALL', 'LOW', 'MODERATE', 'FULL'] as const).map((density) => {
             const isActive = filters.crowdDensity === density;
             return (
               <button
+                type="button"
                 key={density}
                 onClick={() =>
                   onChange((prev: FilterState) => ({ ...prev, crowdDensity: density }))
@@ -95,6 +93,7 @@ export default function FilterBar({
               >
                 {density === 'LOW' && '🟢 Sepi (Fokus)'}
                 {density === 'MODERATE' && '🟡 Sedang'}
+                {density === 'FULL' && '🔴 Ramai'}
                 {density === 'ALL' && 'Semua'}
               </button>
             );
@@ -102,7 +101,6 @@ export default function FilterBar({
 
           <div className="h-4 w-px bg-canvas-border mx-1 hidden sm:block" />
 
-          {/* Wi-Fi Speeds */}
           <span className="text-roast-400 text-[11px] font-mono mr-1">
             Wi-Fi:
           </span>
@@ -114,6 +112,7 @@ export default function FilterBar({
             const isActive = filters.minWifiSpeed === item.val;
             return (
               <button
+                type="button"
                 key={item.val}
                 onClick={() =>
                   onChange((prev: FilterState) => ({ ...prev, minWifiSpeed: item.val }))
@@ -131,8 +130,8 @@ export default function FilterBar({
 
           <div className="h-4 w-px bg-canvas-border mx-1 hidden sm:block" />
 
-          {/* Plug Score */}
           <button
+            type="button"
             onClick={() =>
               onChange((prev: FilterState) => ({
                 ...prev,
@@ -148,8 +147,8 @@ export default function FilterBar({
             🔌 Banyak Colokan
           </button>
 
-          {/* Noise level */}
           <button
+            type="button"
             onClick={() =>
               onChange((prev: FilterState) => ({
                 ...prev,
@@ -165,8 +164,8 @@ export default function FilterBar({
             🔇 Ruang Tenang
           </button>
 
-          {/* Facilities */}
           <button
+            type="button"
             onClick={() =>
               onChange((prev: FilterState) => ({ ...prev, acOnly: !prev.acOnly }))
             }
@@ -180,6 +179,7 @@ export default function FilterBar({
           </button>
 
           <button
+            type="button"
             onClick={() =>
               onChange((prev: FilterState) => ({ ...prev, prayerRoomOnly: !prev.prayerRoomOnly }))
             }
@@ -191,9 +191,7 @@ export default function FilterBar({
           >
             🕌 Mushola
           </button>
-
         </div>
-
       </div>
     </div>
   );
