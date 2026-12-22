@@ -10,6 +10,9 @@ import {
   NoiseLevel,
   PlaceCategory,
   PlugScore,
+  PublicSettings,
+  SiteEventInput,
+  SuggestionInput,
   SystemStatus,
   UpdateCafeInput,
   WifiStability,
@@ -21,6 +24,70 @@ const PRIMARY_API_URL =
 const FALLBACK_API_URL = 'https://cafepulse-api.vercel.app';
 
 const LOCAL_REVIEWS_KEY = 'cafepulse_community_reviews_v1';
+const ADMIN_TOKEN_KEY = 'cafepulse_admin_jwt';
+
+export function getAdminToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return localStorage.getItem(ADMIN_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAdminToken(token: string) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(ADMIN_TOKEN_KEY, token);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearAdminToken() {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function isCafeOpenNow(openingHours?: string | null): boolean | null {
+  if (!openingHours) return null;
+  const raw = openingHours.trim().toLowerCase();
+  if (raw.includes('24 jam') || raw.includes('24/7') || raw.includes('24h')) {
+    return true;
+  }
+  const match = raw.match(/(\d{1,2})[.:](\d{2})\s*[-–—]\s*(\d{1,2})[.:](\d{2})/);
+  if (!match) return null;
+
+  const startMins = Number(match[1]) * 60 + Number(match[2]);
+  const endMins = Number(match[3]) * 60 + Number(match[4]);
+
+  // Compute current time in WIB (UTC+7)
+  const now = new Date();
+  const wibHours = (now.getUTCHours() + 7) % 24;
+  const nowMins = wibHours * 60 + now.getUTCMinutes();
+
+  if (endMins > startMins) {
+    return nowMins >= startMins && nowMins <= endMins;
+  }
+  // Overnight schedule (e.g. 17:00 - 02:00)
+  return nowMins >= startMins || nowMins <= endMins;
+}
+
+export function formatLastAudited(isoDate?: string | null): string | null {
+  if (!isoDate) return null;
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const diffDays = Math.floor((Date.now() - parsed.getTime()) / (1000 * 60 * 60 * 24));
+  if (diffDays <= 0) return 'Dicek hari ini';
+  if (diffDays === 1) return 'Dicek kemarin';
+  if (diffDays < 30) return `Dicek ${diffDays} hari lalu`;
+  const months = Math.floor(diffDays / 30);
+  return months <= 3 ? `Dicek ${months} bln lalu` : 'Perlu dicek ulang';
+}
 
 export function normalizeCrowdDensity(value?: string | null): CrowdDensity {
   const upper = (value || 'MODERATE').toUpperCase();
@@ -398,10 +465,14 @@ function buildRequestHeaders(options?: RequestInit): Record<string, string> {
     'Content-Type': 'application/json',
     ...((options?.headers as Record<string, string>) || {}),
   };
+  const adminToken = getAdminToken();
+  if (adminToken && !headers['Authorization']) {
+    headers['Authorization'] = `Bearer ${adminToken}`;
+  }
   const method = (options?.method || 'GET').toUpperCase();
   if (method !== 'GET' && method !== 'HEAD') {
     const pin = getStoredWritePin();
-    if (pin) {
+    if (pin && !headers['X-CafePulse-Pin']) {
       headers['X-CafePulse-Pin'] = pin;
     }
   }
@@ -481,11 +552,51 @@ export const api = {
     return fetchWithFallback<CafeListResponse>(endpoint);
   },
 
-  // Fetch single cafe details including reviews (merged with offline local reviews if any)
-  async getCafeById(id: number): Promise<CafeDetailResponse> {
-    const response = await fetchWithFallback<CafeDetailResponse>(`/api/cafes/${id}`);
-    const localRevs = getLocalReviews(id);
+  // Fetch public runtime web settings from /api/public/settings
+  async getPublicSettings(): Promise<PublicSettings> {
+    try {
+      const res = await fetchWithFallback<{ status: string; data: PublicSettings }>(
+        '/api/public/settings'
+      );
+      if (res?.data) return res.data;
+    } catch {
+      // fall through to safe defaults
+    }
+    return {
+      public_reviews_enabled: true,
+      public_map_scan_enabled: true,
+      maintenance_banner: '',
+      default_map_engine: 'leaflet',
+      hero_announcement: '',
+    };
+  },
+
+  // Submit public "Saranin Tempat" Google Maps link into admin pending queue
+  async submitSuggestion(
+    payload: SuggestionInput
+  ): Promise<{ status: string; message: string }> {
+    return fetchWithFallback<{ status: string; message: string }>('/api/suggestions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // Non-blocking lightweight analytics event tracker (no PII)
+  recordEvent(event: SiteEventInput): void {
+    if (typeof window === 'undefined') return;
+    fetchWithFallback('/api/events', {
+      method: 'POST',
+      body: JSON.stringify(event),
+    }).catch(() => {});
+  },
+
+  // Fetch single cafe details by numeric ID or URL slug
+  async getCafeByIdOrSlug(idOrSlug: number | string): Promise<CafeDetailResponse> {
+    const response = await fetchWithFallback<CafeDetailResponse>(
+      `/api/cafes/${encodeURIComponent(String(idOrSlug))}`
+    );
     if (response?.data) {
+      const localRevs = getLocalReviews(response.data.id);
       const apiRevs = response.data.reviews || [];
       if (localRevs.length > 0) {
         const dedupedLocal = localRevs.filter(
@@ -496,6 +607,11 @@ export const api = {
       }
     }
     return response;
+  },
+
+  // Fetch single cafe details including reviews (merged with offline local reviews if any)
+  async getCafeById(id: number): Promise<CafeDetailResponse> {
+    return api.getCafeByIdOrSlug(id);
   },
 
   // Register a new cafe workspace
@@ -770,7 +886,7 @@ export const api = {
     }
   },
 
-  // Parse a Google Maps URL (or mobile share snippet) via Backend API -> Next.js SSRF-safe fallback
+  // Parse a Google Maps URL (or mobile share snippet) strictly via Flask backend (primary -> failover)
   async parseGoogleMapsUrl(input: string): Promise<MapsPlaceCandidate | null> {
     const trimmed = input.trim();
     const extracted = extractGoogleMapsUrlFromInput(trimmed);
@@ -778,44 +894,21 @@ export const api = {
       return null;
     }
 
-    // 1. Try Flask backend /api/gmaps/parse with primary -> fallback failover
-    try {
-      const data = await fetchWithFallback<{
-        candidate?: MapsPlaceCandidate;
-        already_synced?: boolean;
-      }>('/api/gmaps/parse', {
-        method: 'POST',
-        body: JSON.stringify({ url: trimmed }),
-      });
-      if (data?.candidate) {
-        return {
-          ...data.candidate,
-          already_synced: Boolean(data.already_synced),
-        };
-      }
-    } catch (err) {
-      // Propagate real 4xx validation errors (except 404 when route isn't deployed on host)
-      if (
-        err instanceof ApiClientError &&
-        err.status >= 400 &&
-        err.status < 500 &&
-        err.status !== 404
-      ) {
-        throw err;
-      }
-    }
-
-    // 2. Fallback to Next.js Server Route /api/gmaps/parse
-    const localRes = await fetch('/api/gmaps/parse', {
+    const data = await fetchWithFallback<{
+      candidate?: MapsPlaceCandidate;
+      already_synced?: boolean;
+    }>('/api/gmaps/parse', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url: trimmed }),
     });
-    const localData = await localRes.json().catch(() => null);
-    if (!localRes.ok) {
-      throw new Error(localData?.error || 'Tautan Google Maps tidak dapat diurai.');
+
+    if (data?.candidate) {
+      return {
+        ...data.candidate,
+        already_synced: Boolean(data.already_synced),
+      };
     }
-    return localData?.candidate || null;
+    return null;
   },
 
   // Search cafes in Surakarta from Google Maps Curated Directory + Links + OpenStreetMap Nominatim

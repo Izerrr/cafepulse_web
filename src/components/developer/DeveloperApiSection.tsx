@@ -56,15 +56,15 @@ for cafe in data.get('data', []):
             <div className="lg:col-span-5 space-y-4">
               <div className="inline-flex items-center gap-2 rounded-full border border-crema-500/30 bg-crema-500/10 px-3.5 py-1 text-xs text-crema-300">
                 <Code2 className="h-3.5 w-3.5 text-crema-400" />
-                <span className="font-mono">Keterbukaan Data Komunitas</span>
+                <span className="font-mono">API Publik</span>
               </div>
 
               <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white leading-tight">
-                Akses data CafePulse untuk karya &amp; penelitianmu<span className="text-crema-400">.</span>
+                Data CafePulse untuk riset &amp; aplikasi<span className="text-crema-400">.</span>
               </h2>
 
               <p className="text-sm leading-relaxed text-roast-200">
-                Selain sebagai direktori kafe publik, seluruh data kafe di Surakarta terbuka gratis bagi mahasiswa yang menyusun tugas akhir, pegiat riset, atau pengembang aplikasi melalui REST API dengan dukungan CORS penuh.
+                Daftar tempat dan fasilitas kerja di Surakarta bisa dibaca gratis lewat REST API (GET) untuk tugas akhir, analisis, atau aplikasi lain.
               </p>
 
               <div className="pt-2 flex flex-wrap items-center gap-3">
@@ -75,7 +75,7 @@ for cafe in data.get('data', []):
                   className="inline-flex items-center gap-1.5 rounded-full border border-white/8 bg-white/4 px-4 py-2 text-xs font-semibold text-white hover:bg-white/8 transition-colors"
                 >
                   <Terminal className="h-3.5 w-3.5 text-crema-400" />
-                  <span>Cek Telemetri /db-check</span>
+                  <span>Cek Status Server</span>
                   <ExternalLink className="h-3 w-3 text-roast-300" />
                 </a>
 

@@ -2,6 +2,15 @@ export type CrowdDensity = 'LOW' | 'MODERATE' | 'FULL';
 export type WifiStability = 'EXCELLENT' | 'FAIR' | 'POOR';
 export type PlugScore = 'PLENTY' | 'LIMITED' | 'NONE';
 export type NoiseLevel = 'QUIET' | 'MODERATE' | 'NOISY';
+export type CafeCluster =
+  | 'SPECIALTY_COFFEE'
+  | 'WARKOP_WEDANGAN'
+  | 'COFFEE_EATERY'
+  | 'COWORKING_STUDY';
+export type ModerationStatus = 'pending' | 'audited' | 'rejected';
+export type WifiPolicy = 'FREE' | 'VOUCHER' | 'TIME_LIMITED';
+export type SeatingType = 'SOFA' | 'WOODEN' | 'BAR' | 'OUTDOOR' | 'MIXED';
+export type PriceTier = 'BUDGET' | 'MID' | 'PREMIUM';
 
 export interface CafeAmenities {
   id?: number;
@@ -10,6 +19,9 @@ export interface CafeAmenities {
   wifi_stability: WifiStability | string;
   plug_score: PlugScore | string;
   noise_level: NoiseLevel | string;
+  wifi_policy?: WifiPolicy | null;
+  seating_type?: SeatingType | null;
+  price_tier?: PriceTier | null;
   has_outdoor: boolean;
   air_conditioned: boolean;
   has_prayer_room: boolean;
@@ -30,9 +42,13 @@ export interface CafeReview {
 
 export interface Cafe {
   id: number;
+  slug?: string | null;
   name: string;
   address: string;
   category?: 'CAFE' | 'WARKOP' | 'RESTO' | string;
+  cluster?: CafeCluster | null;
+  moderation_status?: ModerationStatus | null;
+  last_audited_at?: string | null;
   district?: string | null;
   latitude: number;
   longitude: number;
@@ -50,6 +66,34 @@ export interface Cafe {
   updated_at: string;
   amenities?: CafeAmenities;
   reviews?: CafeReview[];
+}
+
+export interface PublicSettings {
+  public_reviews_enabled: boolean;
+  public_map_scan_enabled: boolean;
+  maintenance_banner: string;
+  default_map_engine: 'leaflet' | 'google';
+  hero_announcement: string;
+}
+
+export interface SuggestionInput {
+  maps_url: string;
+  note?: string;
+  submitter_name?: string;
+  website?: string;
+}
+
+export type SiteEventType =
+  | 'view_map'
+  | 'open_cafe_detail'
+  | 'click_directions'
+  | 'apply_filter'
+  | 'search_query';
+
+export interface SiteEventInput {
+  event_type: SiteEventType;
+  cafe_id?: number;
+  metadata?: Record<string, unknown>;
 }
 
 export interface SystemStatus {

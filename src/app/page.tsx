@@ -3,11 +3,10 @@
 import React, { useState, useRef, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, isCafeOpenNow } from '@/lib/api';
 import { Cafe, FilterState, MapsPlaceCandidate } from '@/types/cafe';
 import Navbar from '@/components/navbar/Navbar';
 import OnlinesHero from '@/components/hero/OnlinesHero';
-import MarqueeTicker from '@/components/hero/MarqueeTicker';
 import MoodSwitcher, { MoodMode } from '@/components/filters/MoodSwitcher';
 import FilterBar from '@/components/filters/FilterBar';
 import CafeCard from '@/components/cafes/CafeCard';
@@ -15,22 +14,22 @@ import CafeDetailModal from '@/components/cafes/CafeDetailModal';
 import AddCafeModal from '@/components/cafes/AddCafeModal';
 import EditCafeModal from '@/components/cafes/EditCafeModal';
 import { AddReviewModal } from '@/components/cafes/AddReviewModal';
+import SuggestCafeModal from '@/components/cafes/SuggestCafeModal';
 import { UserAccessModal } from '@/components/auth/UserAccessModal';
-import DeveloperApiSection from '@/components/developer/DeveloperApiSection';
 import Footer from '@/components/footer/Footer';
 import { useBookmarks } from '@/hooks/useBookmarks';
 import { useUserRole } from '@/hooks/useUserRole';
 import {
-  Plus,
   Coffee,
   RefreshCw,
   AlertCircle,
   LayoutGrid,
   Map as MapIcon,
-  ShieldCheck,
   Copy,
   Check,
   Download,
+  Clock,
+  Columns2,
 } from 'lucide-react';
 
 const CafeInteractiveMap = dynamic(
@@ -39,9 +38,9 @@ const CafeInteractiveMap = dynamic(
     ssr: false,
     loading: () => (
       <div className="h-130 w-full rounded-3xl border border-canvas-border bg-canvas-surface flex flex-col items-center justify-center gap-3 text-roast-600 animate-pulse">
-        <MapIcon className="w-8 h-8 text-crema-500 animate-bounce" />
+        <MapIcon className="w-8 h-8 text-crema-500" />
         <span className="font-mono text-xs uppercase tracking-widest">
-          Memuat Peta Google Maps Surakarta...
+          Memuat Peta Solo...
         </span>
       </div>
     ),
@@ -59,10 +58,13 @@ const initialFilters: FilterState = {
   prayerRoomOnly: false,
 };
 
+type ViewMode = 'both' | 'map' | 'grid';
+
 export default function HomePage() {
   const [filters, setFilters] = useState<FilterState>(initialFilters);
   const [currentMood, setCurrentMood] = useState<MoodMode>('ALL');
-  const [viewMode, setViewMode] = useState<'grid' | 'map'>('grid');
+  const [openNowOnly, setOpenNowOnly] = useState(false);
+  const [viewMode, setViewMode] = useState<ViewMode>('both');
 
   const [selectedCafe, setSelectedCafe] = useState<Cafe | null>(null);
   const [editingCafe, setEditingCafe] = useState<Cafe | null>(null);
@@ -75,6 +77,7 @@ export default function HomePage() {
   const [pendingActionMessage, setPendingActionMessage] = useState<string | null>(null);
   const [pendingOpenAddModal, setPendingOpenAddModal] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isSuggestModalOpen, setIsSuggestModalOpen] = useState(false);
   const [isAccessModalOpen, setIsAccessModalOpen] = useState(false);
 
   const { isBookmarked, toggleBookmark, totalBookmarks, bookmarkedIds, buildBookmarksJson } =
@@ -89,7 +92,7 @@ export default function HomePage() {
   };
 
   const handleOpenMapView = () => {
-    setViewMode('map');
+    if (viewMode === 'grid') setViewMode('both');
     exploreRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
@@ -99,27 +102,12 @@ export default function HomePage() {
       setPendingAuditCandidate(null);
       setPendingOpenAddModal(false);
       setPendingActionMessage(
-        `Verifikasi PIN Staff Kafe atau Kurator diperlukan untuk mengubah spesifikasi "${cafe.name}".`
+        `Akses kurator diperlukan untuk mengubah data "${cafe.name}".`
       );
       setIsAccessModalOpen(true);
       return;
     }
     setEditingCafe(cafe);
-  };
-
-  const handleRequestAddCafe = () => {
-    if (!isCurator) {
-      setPendingOpenAddModal(true);
-      setPendingAuditCandidate(null);
-      setPendingEditCafe(null);
-      setPendingActionMessage(
-        'Verifikasi PIN Staff Kafe atau Kurator diperlukan untuk menambahkan kafe baru ke database CafePulse.'
-      );
-      setIsAccessModalOpen(true);
-      return;
-    }
-    setAuditCandidate(null);
-    setIsAddModalOpen(true);
   };
 
   const handleAuditCandidate = (candidate: MapsPlaceCandidate) => {
@@ -128,7 +116,7 @@ export default function HomePage() {
       setPendingEditCafe(null);
       setPendingOpenAddModal(false);
       setPendingActionMessage(
-        `Verifikasi PIN Staff Kafe atau Kurator diperlukan untuk mengaudit & mendaftarkan "${candidate.name}" ke database.`
+        `Akses kurator diperlukan untuk menambahkan "${candidate.name}" ke database.`
       );
       setIsAccessModalOpen(true);
       return;
@@ -153,6 +141,12 @@ export default function HomePage() {
       setIsAddModalOpen(true);
     }
   };
+
+  const { data: publicSettings } = useQuery({
+    queryKey: ['public-settings'],
+    queryFn: () => api.getPublicSettings(),
+    staleTime: 60_000,
+  });
 
   const {
     data: cafeResponse,
@@ -196,7 +190,6 @@ export default function HomePage() {
     downloadBookmarksFile(buildBookmarksJson(allCafes));
   };
 
-  // Handle Mood Selection
   const handleSelectMood = (mood: MoodMode) => {
     setCurrentMood(mood);
     if (mood === 'ALL') {
@@ -216,18 +209,18 @@ export default function HomePage() {
     }
   };
 
-  // Toggle Focus Mode from Hero
-  const handleToggleFocusMode = (isFocus: boolean) => {
-    setFilters((prev: FilterState) => ({
-      ...prev,
-      crowdDensity: isFocus ? 'LOW' : 'ALL',
-    }));
+  const handleSelectCafe = (cafe: Cafe) => {
+    api.recordEvent({ event_type: 'open_cafe_detail', cafe_id: cafe.id });
+    setSelectedCafe(cafe);
   };
 
-  // Filter cafes including Bookmark mode
   const filteredCafes = useMemo(() => {
     return allCafes.filter((cafe) => {
       if (currentMood === 'BOOKMARKS' && !bookmarkedIds.includes(cafe.id)) {
+        return false;
+      }
+
+      if (openNowOnly && isCafeOpenNow(cafe.opening_hours) === false) {
         return false;
       }
 
@@ -237,81 +230,86 @@ export default function HomePage() {
       if (filters.minWifiSpeed > 0 && amenities.wifi_speed_mbps < filters.minWifiSpeed) {
         return false;
       }
-
       if (filters.plugScore !== 'ALL' && amenities.plug_score !== filters.plugScore) {
         return false;
       }
-
       if (filters.noiseLevel !== 'ALL' && amenities.noise_level !== filters.noiseLevel) {
         return false;
       }
-
       if (filters.acOnly && !amenities.air_conditioned) return false;
       if (filters.outdoorOnly && !amenities.has_outdoor) return false;
       if (filters.prayerRoomOnly && !amenities.has_prayer_room) return false;
 
       return true;
     });
-  }, [allCafes, filters, currentMood, bookmarkedIds]);
+  }, [allCafes, filters, currentMood, bookmarkedIds, openNowOnly]);
+
+  const maintenanceBanner = publicSettings?.maintenance_banner?.trim() || '';
+  const heroAnnouncement = publicSettings?.hero_announcement?.trim() || '';
 
   return (
     <main className="min-h-screen bg-canvas-bg text-roast-900">
-      {/* Top Studio Navbar */}
       <Navbar
-        onOpenAddModal={handleRequestAddCafe}
         totalBookmarks={totalBookmarks}
         isBookmarkActive={currentMood === 'BOOKMARKS'}
         onFilterBookmarks={() =>
           handleSelectMood(currentMood === 'BOOKMARKS' ? 'ALL' : 'BOOKMARKS')
         }
-        userRole={role}
-        onOpenAccessModal={() => setIsAccessModalOpen(true)}
         onOpenMapView={handleOpenMapView}
+        onOpenSuggestModal={() => setIsSuggestModalOpen(true)}
       />
 
-      {/* Onlines.com.ar Interactive Draggable Studio Hero with Surakarta Map Radar */}
+      {maintenanceBanner && (
+        <div className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-900">
+          {maintenanceBanner}
+        </div>
+      )}
+
       <OnlinesHero
         onScrollToExplore={scrollToExplore}
-        onOpenMapView={handleOpenMapView}
-        totalCafes={allCafes.length || 2}
-        onToggleFocusMode={handleToggleFocusMode}
+        onOpenSuggestModal={() => setIsSuggestModalOpen(true)}
+        totalCafes={allCafes.length}
+        heroAnnouncement={heroAnnouncement}
       />
 
-      {/* Running Marquee Ticker */}
-      <MarqueeTicker />
-
-      {/* Explore Section */}
       <div ref={exploreRef} className="scroll-mt-14">
-        {/* Quick Mood Switcher */}
         <MoodSwitcher
           currentMood={currentMood}
           onSelectMood={handleSelectMood}
           totalBookmarks={totalBookmarks}
         />
 
-        {/* Filter Bar */}
         <FilterBar
           filters={filters}
           onChange={setFilters}
           onReset={() => {
             setFilters(initialFilters);
             setCurrentMood('ALL');
+            setOpenNowOnly(false);
           }}
           totalResults={filteredCafes.length}
         />
 
-        {/* View Mode Switcher Bar (Cards vs Interactive Solo Map) */}
-        <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-canvas-border">
-            <div>
-              <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-crema-600 block">
-                Direktori &amp; Peta Komunitas Surakarta
-              </span>
-              <h2 className="text-lg sm:text-xl font-bold text-roast-900 mt-0.5">
-                {viewMode === 'grid'
-                  ? `Menampilkan ${filteredCafes.length} Kafe Pilihan di Solo`
-                  : 'Peta Surakarta & Sinkronisasi Kafe Google Maps'}
+        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+          {/* Controls bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-canvas-border">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-bold text-roast-900">
+                Peta Kafe Solo ({filteredCafes.length})
               </h2>
+
+              <button
+                type="button"
+                onClick={() => setOpenNowOnly((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                  openNowOnly
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                    : 'border-canvas-border bg-white text-roast-600 hover:border-canvas-border-hover'
+                }`}
+              >
+                <Clock className="h-3 w-3" />
+                <span>Buka sekarang</span>
+              </button>
             </div>
 
             <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
@@ -348,71 +346,48 @@ export default function HomePage() {
               <div className="inline-flex rounded-full border border-canvas-border bg-canvas-surface p-1 shadow-xs">
                 <button
                   type="button"
-                  onClick={() => setViewMode('grid')}
-                  className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                    viewMode === 'grid'
-                      ? 'bg-roast-900 text-canvas-bg shadow-xs'
+                  onClick={() => setViewMode('both')}
+                  className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-all ${
+                    viewMode === 'both'
+                      ? 'bg-roast-900 text-white'
                       : 'text-roast-600 hover:text-roast-900'
                   }`}
                 >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                  <span>Kartu Kafe</span>
+                  <Columns2 className="w-3.5 h-3.5" />
+                  <span>Peta + Daftar</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewMode('map')}
-                  className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                  className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-all ${
                     viewMode === 'map'
-                      ? 'bg-crema-500 text-canvas-surface shadow-xs'
+                      ? 'bg-crema-500 text-white'
                       : 'text-roast-600 hover:text-roast-900'
                   }`}
                 >
                   <MapIcon className="w-3.5 h-3.5" />
-                  <span>Peta Google Maps &amp; Sync</span>
+                  <span>Peta</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('grid')}
+                  className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-all ${
+                    viewMode === 'grid'
+                      ? 'bg-roast-900 text-white'
+                      : 'text-roast-600 hover:text-roast-900'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span>Daftar</span>
                 </button>
               </div>
-
-              <button
-                type="button"
-                onClick={() => setIsAccessModalOpen(true)}
-                className="hidden md:flex items-center gap-1.5 rounded-full border border-canvas-border bg-canvas-surface px-3 py-2 text-[11px] font-mono text-roast-600 hover:border-crema-500 hover:text-roast-900 transition-colors"
-                title="Klik untuk beralih antara Mode Pengunjung & Mode Kurator"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-crema-500" />
-                <span>{isCurator ? 'Kurator Aktif' : 'Info Akses'}</span>
-              </button>
             </div>
           </div>
-        </div>
 
-        {/* Cafe Grid or Interactive Map Container */}
-        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-          {/* Loading Skeleton */}
           {isLoading && (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {[1, 2, 3].map((n) => (
-                <div
-                  key={n}
-                  className="animate-pulse rounded-2xl border border-canvas-border bg-white p-6 space-y-4"
-                >
-                  <div className="flex justify-between items-center pb-3 border-b border-canvas-border">
-                    <div className="h-5 w-24 rounded-full bg-roast-100" />
-                    <div className="h-4 w-16 rounded bg-roast-100" />
-                  </div>
-                  <div className="h-6 w-3/4 rounded bg-roast-100" />
-                  <div className="h-4 w-1/2 rounded bg-roast-100" />
-                  <div className="grid grid-cols-3 gap-2 py-3 border-y border-canvas-border">
-                    <div className="h-16 rounded-xl bg-canvas-surface" />
-                    <div className="h-16 rounded-xl bg-canvas-surface" />
-                    <div className="h-16 rounded-xl bg-canvas-surface" />
-                  </div>
-                  <div className="h-10 rounded-full bg-roast-100" />
-                </div>
-              ))}
-            </div>
+            <div className="h-96 rounded-3xl border border-canvas-border bg-white animate-pulse" />
           )}
 
-          {/* Error State */}
           {isError && (
             <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-8 text-center text-xs">
               <AlertCircle className="mx-auto h-8 w-8 text-rose-500 mb-2.5" />
@@ -420,9 +395,10 @@ export default function HomePage() {
                 Gagal memuat data kafe
               </h3>
               <p className="mt-1 text-rose-700">
-                {(error as Error)?.message || 'Koneksi ke backend API terputus.'}
+                {(error as Error)?.message || 'Koneksi ke server terputus.'}
               </p>
               <button
+                type="button"
                 onClick={() => refetch()}
                 className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 transition-colors"
               >
@@ -432,14 +408,14 @@ export default function HomePage() {
             </div>
           )}
 
-          {/* Loaded View: Either Interactive Map OR Card Grid */}
           {!isLoading && !isError && (
             <>
-              {viewMode === 'map' ? (
+              {/* MAP FIRST */}
+              {(viewMode === 'both' || viewMode === 'map') && (
                 <CafeInteractiveMap
                   cafes={filteredCafes}
                   allCafes={allCafes}
-                  onSelectCafe={(cafe) => setSelectedCafe(cafe)}
+                  onSelectCafe={handleSelectCafe}
                   onReviewCafe={(cafe) => setReviewingCafe(cafe)}
                   onAuditCandidate={handleAuditCandidate}
                   isCurator={isCurator}
@@ -448,74 +424,73 @@ export default function HomePage() {
                     setIsAccessModalOpen(true);
                   }}
                 />
-              ) : filteredCafes.length === 0 ? (
-                <div className="rounded-2xl border border-canvas-border bg-white p-12 text-center shadow-xs">
-                  <Coffee className="mx-auto h-10 w-10 text-roast-300 mb-3" />
-                  <h3 className="text-base font-bold text-roast-900">
-                    {currentMood === 'BOOKMARKS'
-                      ? 'Belum ada kafe yang disimpan ke favorit'
-                      : 'Tidak ada kafe yang cocok dengan filter'}
-                  </h3>
-                  <p className="mt-1.5 text-xs text-roast-600 max-w-md mx-auto leading-relaxed">
-                    {currentMood === 'BOOKMARKS'
-                      ? 'Tekan ikon bookmark pada kartu kafe mana saja untuk menyimpannya ke daftar ini.'
-                      : 'Coba turunkan batas kecepatan Wi-Fi, buka Peta Interaktif untuk menarik kafe baru dari Maps, atau reset filter.'}
-                  </p>
-                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-                    <button
-                      onClick={() => {
-                        setFilters(initialFilters);
-                        setCurrentMood('ALL');
-                      }}
-                      className="rounded-full border border-canvas-border bg-white px-4 py-2 text-xs font-semibold text-roast-900 hover:border-canvas-border-hover transition-colors shadow-xs"
-                    >
-                      Tampilkan Semua Kafe
-                    </button>
-                    <button
-                      onClick={() => setViewMode('map')}
-                      className="rounded-full bg-crema-500 px-4 py-2 text-xs font-semibold text-white hover:bg-crema-600 transition-colors shadow-xs"
-                    >
-                      🗺️ Cari &amp; Impor dari Peta Solo
-                    </button>
-                    <button
-                      onClick={handleRequestAddCafe}
-                      className="rounded-full bg-roast-900 px-4 py-2 text-xs font-semibold text-white hover:bg-crema-500 transition-colors shadow-xs"
-                    >
-                      + Tambah Kafe Baru
-                    </button>
+              )}
+
+              {/* LIST BELOW MAP */}
+              {(viewMode === 'both' || viewMode === 'grid') && (
+                <section className="space-y-4 pt-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-base font-bold text-roast-900">
+                      Daftar Tempat ({filteredCafes.length})
+                    </h3>
                   </div>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                  {filteredCafes.map((cafe) => (
-                    <CafeCard
-                      key={cafe.id}
-                      cafe={cafe}
-                      onExplore={(c) => setSelectedCafe(c)}
-                      onEdit={handleRequestEdit}
-                      onReview={(c) => setReviewingCafe(c)}
-                      isBookmarked={isBookmarked(cafe.id)}
-                      onToggleBookmark={toggleBookmark}
-                    />
-                  ))}
-                </div>
+
+                  {filteredCafes.length === 0 ? (
+                    <div className="rounded-2xl border border-canvas-border bg-white p-10 text-center shadow-xs">
+                      <Coffee className="mx-auto h-9 w-9 text-roast-300 mb-3" />
+                      <h4 className="text-sm font-bold text-roast-900">
+                        {currentMood === 'BOOKMARKS'
+                          ? 'Belum ada kafe yang kamu simpan'
+                          : 'Belum ada tempat yang cocok dengan filter ini'}
+                      </h4>
+                      <p className="mt-1.5 text-xs text-roast-600 max-w-md mx-auto">
+                        {currentMood === 'BOOKMARKS'
+                          ? 'Tekan ikon bookmark pada kartu kafe untuk menyimpannya.'
+                          : 'Coba reset filter atau sarankan tempat favoritmu di Solo lewat tautan Google Maps.'}
+                      </p>
+                      <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilters(initialFilters);
+                            setCurrentMood('ALL');
+                            setOpenNowOnly(false);
+                          }}
+                          className="rounded-full border border-canvas-border bg-white px-4 py-2 text-xs font-semibold text-roast-900 hover:border-canvas-border-hover transition-colors"
+                        >
+                          Reset Filter
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsSuggestModalOpen(true)}
+                          className="rounded-full bg-roast-900 px-4 py-2 text-xs font-semibold text-white hover:bg-crema-500 transition-colors"
+                        >
+                          Saranin Tempat
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                      {filteredCafes.map((cafe) => (
+                        <CafeCard
+                          key={cafe.id}
+                          cafe={cafe}
+                          onExplore={handleSelectCafe}
+                          onEdit={handleRequestEdit}
+                          onReview={(c) => setReviewingCafe(c)}
+                          isBookmarked={isBookmarked(cafe.id)}
+                          onToggleBookmark={toggleBookmark}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </section>
               )}
             </>
           )}
         </div>
       </div>
 
-      {/* Floating Action Button (Studio Pill in Deep Espresso) */}
-      <button
-        onClick={handleRequestAddCafe}
-        className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full bg-roast-900 px-4 py-3 text-xs font-semibold text-white shadow-xl transition-transform hover:scale-105 hover:bg-crema-500 active:scale-95"
-        title="Tambah & Sinkronkan Kafe Baru"
-      >
-        <Plus className="h-4 w-4 stroke-[2.5]" />
-        <span className="hidden sm:inline">Tambah Kafe</span>
-      </button>
-
-      {/* Modals */}
       <CafeDetailModal
         cafe={selectedCafe}
         onClose={() => setSelectedCafe(null)}
@@ -551,6 +526,11 @@ export default function HomePage() {
         onClose={() => setReviewingCafe(null)}
       />
 
+      <SuggestCafeModal
+        isOpen={isSuggestModalOpen}
+        onClose={() => setIsSuggestModalOpen(false)}
+      />
+
       <UserAccessModal
         isOpen={isAccessModalOpen}
         onClose={() => {
@@ -567,10 +547,6 @@ export default function HomePage() {
         onSuccessAuth={handleResumeAfterAuth}
       />
 
-      {/* Dedicated Section: Open Data & Public API for Developers / Students */}
-      <DeveloperApiSection />
-
-      {/* Studio Footer */}
       <Footer />
     </main>
   );

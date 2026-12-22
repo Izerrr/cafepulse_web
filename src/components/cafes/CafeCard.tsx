@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import {
   Wifi,
   Plug,
@@ -15,6 +16,8 @@ import {
 } from 'lucide-react';
 import { Cafe } from '@/types/cafe';
 import {
+  formatLastAudited,
+  isCafeOpenNow,
   normalizeCrowdDensity,
   normalizeNoiseLevel,
   normalizePlugScore,
@@ -47,6 +50,9 @@ export default function CafeCard({
   const normalizedCrowd = normalizeCrowdDensity(cafe.crowd_density);
   const hasRealRating = typeof cafe.rating === 'number' && !Number.isNaN(cafe.rating);
   const displayRating = hasRealRating ? cafe.rating!.toFixed(1) : null;
+  const openNow = isCafeOpenNow(cafe.opening_hours);
+  const auditedLabel = formatLastAudited(cafe.last_audited_at);
+  const detailHref = `/cafe/${encodeURIComponent(cafe.slug || String(cafe.id))}`;
 
   const getCrowdLabel = (density: string) => {
     switch (density) {
@@ -117,9 +123,11 @@ export default function CafeCard({
         {/* Nama kafe & alamat */}
         <div className="mt-4">
           <div className="flex items-start justify-between gap-2">
-            <h2 className="text-xl font-bold tracking-tight text-roast-900 group-hover:text-crema-500 transition-colors">
-              {cafe.name}
-            </h2>
+            <Link href={detailHref} className="min-w-0">
+              <h2 className="text-xl font-bold tracking-tight text-roast-900 group-hover:text-crema-500 transition-colors">
+                {cafe.name}
+              </h2>
+            </Link>
             <button
               type="button"
               onClick={() => (onReview ? onReview(cafe) : onExplore(cafe))}
@@ -220,6 +228,8 @@ export default function CafeCard({
             </span>
           )}
           <span className="text-roast-400 text-[11px] font-mono ml-auto">
+            {openNow === true ? 'Buka · ' : openNow === false ? 'Tutup · ' : ''}
+            {auditedLabel ? `${auditedLabel} · ` : ''}
             {cafe.total_reviews} ulasan
           </span>
         </div>
