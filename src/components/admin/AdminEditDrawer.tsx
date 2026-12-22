@@ -1,0 +1,418 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { X, Save } from 'lucide-react';
+import { Cafe } from '@/types/cafe';
+import { adminApi } from '@/lib/adminApi';
+
+interface AdminEditDrawerProps {
+  cafe: Cafe | null;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}
+
+function AdminEditDrawerContent({
+  cafe,
+  onClose,
+  onSaved,
+}: {
+  cafe: Cafe;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const am = cafe.amenities;
+
+  const [form, setForm] = useState({
+    name: cafe.name || '',
+    address: cafe.address || '',
+    district: cafe.district || '',
+    latitude: String(cafe.latitude ?? ''),
+    longitude: String(cafe.longitude ?? ''),
+    opening_hours: cafe.opening_hours || '08:00 - 22:00',
+    cluster: (cafe.cluster || 'SPECIALTY_COFFEE') as string,
+    crowd_density: (cafe.crowd_density as string) || 'MODERATE',
+    moderation_status: (cafe.moderation_status || (cafe.is_active ? 'audited' : 'pending')) as string,
+    has_wifi: am?.has_wifi !== false,
+    wifi_speed_mbps: am?.wifi_speed_mbps ?? 0,
+    wifi_stability: (am?.wifi_stability as string) || 'FAIR',
+    wifi_policy: (am?.wifi_policy || 'FREE') as string,
+    plug_score: (am?.plug_score as string) || 'LIMITED',
+    noise_level: (am?.noise_level as string) || 'MODERATE',
+    seating_type: (am?.seating_type || 'MIXED') as string,
+    price_tier: (am?.price_tier || 'MID') as string,
+    has_live_music: Boolean(am?.has_live_music),
+    live_music_schedule: am?.live_music_schedule || '',
+    smoking_area: am?.smoking_area || '',
+    parking_info: am?.parking_info || '',
+    air_conditioned: Boolean(am?.air_conditioned),
+    has_outdoor: Boolean(am?.has_outdoor),
+    has_prayer_room: Boolean(am?.has_prayer_room),
+  });
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [onClose]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setErrorMsg(null);
+    try {
+      await adminApi.updateCafe(cafe.id, {
+        name: form.name.trim(),
+        address: form.address.trim(),
+        district: form.district.trim() || null,
+        latitude: Number(form.latitude),
+        longitude: Number(form.longitude),
+        opening_hours: form.opening_hours.trim(),
+        cluster: form.cluster,
+        crowd_density: form.crowd_density,
+        moderation_status: form.moderation_status,
+        is_active: form.moderation_status === 'audited',
+        amenities: {
+          has_wifi: form.has_wifi,
+          wifi_speed_mbps: form.has_wifi ? Number(form.wifi_speed_mbps) || 0 : 0,
+          wifi_stability: form.wifi_stability,
+          wifi_policy: form.has_wifi ? form.wifi_policy : null,
+          plug_score: form.plug_score,
+          noise_level: form.noise_level,
+          seating_type: form.seating_type,
+          price_tier: form.price_tier,
+          has_live_music: form.has_live_music,
+          live_music_schedule: form.has_live_music ? form.live_music_schedule.trim() || null : null,
+          smoking_area: form.smoking_area || null,
+          parking_info: form.parking_info || null,
+          air_conditioned: form.air_conditioned,
+          has_outdoor: form.has_outdoor,
+          has_prayer_room: form.has_prayer_room,
+        },
+      });
+      onSaved(`'${form.name}' berhasil diperbarui.`);
+      onClose();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan perubahan.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div className="fixed inset-0 bg-roast-950/50 backdrop-blur-sm" onClick={onClose} />
+
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="relative z-10 flex h-full w-full max-w-lg flex-col bg-white shadow-2xl"
+      >
+        <div className="flex items-center justify-between border-b border-canvas-border bg-canvas-surface px-5 py-4">
+          <div>
+            <h2 className="text-sm font-bold text-roast-900">Edit Lengkap Kafe</h2>
+            <p className="text-[11px] font-mono text-roast-500">ID #{cafe.id}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup drawer edit"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-canvas-border bg-white text-roast-500 hover:text-roast-900"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4 text-xs pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          {errorMsg && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-rose-800">
+              {errorMsg}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="space-y-1 sm:col-span-2">
+              <span className="font-semibold text-roast-800">Nama tempat</span>
+              <input
+                type="text"
+                required
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2"
+              />
+            </label>
+
+            <label className="space-y-1 sm:col-span-2">
+              <span className="font-semibold text-roast-800">Alamat</span>
+              <input
+                type="text"
+                required
+                value={form.address}
+                onChange={(e) => setForm({ ...form, address: e.target.value })}
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="font-semibold text-roast-800">Kecamatan</span>
+              <input
+                type="text"
+                value={form.district}
+                onChange={(e) => setForm({ ...form, district: e.target.value })}
+                placeholder="Mis. Banjarsari"
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="font-semibold text-roast-800">Jam buka</span>
+              <input
+                type="text"
+                value={form.opening_hours}
+                onChange={(e) => setForm({ ...form, opening_hours: e.target.value })}
+                placeholder="08:00 - 22:00 / 24 Jam"
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2 font-mono"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="font-semibold text-roast-800">Latitude</span>
+              <input
+                type="number"
+                step="any"
+                value={form.latitude}
+                onChange={(e) => setForm({ ...form, latitude: e.target.value })}
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2 font-mono"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="font-semibold text-roast-800">Longitude</span>
+              <input
+                type="number"
+                step="any"
+                value={form.longitude}
+                onChange={(e) => setForm({ ...form, longitude: e.target.value })}
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2 font-mono"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="font-semibold text-roast-800">Klaster</span>
+              <select
+                value={form.cluster}
+                onChange={(e) => setForm({ ...form, cluster: e.target.value })}
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2"
+              >
+                <option value="SPECIALTY_COFFEE">Specialty Coffee</option>
+                <option value="WARKOP_WEDANGAN">Warkop &amp; Wedangan</option>
+                <option value="COFFEE_EATERY">Coffee &amp; Eatery</option>
+                <option value="COWORKING_STUDY">Coworking / Study</option>
+              </select>
+            </label>
+
+            <label className="space-y-1">
+              <span className="font-semibold text-roast-800">Status Tayang</span>
+              <select
+                value={form.moderation_status}
+                onChange={(e) => setForm({ ...form, moderation_status: e.target.value })}
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2"
+              >
+                <option value="audited">Audited (Tayang)</option>
+                <option value="pending">Pending (Antrean)</option>
+                <option value="rejected">Rejected (Arsip)</option>
+              </select>
+            </label>
+
+            <label className="space-y-1">
+              <span className="font-semibold text-roast-800">Harga</span>
+              <select
+                value={form.price_tier}
+                onChange={(e) => setForm({ ...form, price_tier: e.target.value })}
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2"
+              >
+                <option value="BUDGET">Budget (&lt; 20k)</option>
+                <option value="MID">Menengah (20–35k)</option>
+                <option value="PREMIUM">Premium (&gt; 35k)</option>
+              </select>
+            </label>
+
+            <label className="space-y-1">
+              <span className="font-semibold text-roast-800">Keramaian</span>
+              <select
+                value={form.crowd_density}
+                onChange={(e) => setForm({ ...form, crowd_density: e.target.value })}
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2"
+              >
+                <option value="LOW">Sepi</option>
+                <option value="MODERATE">Sedang</option>
+                <option value="FULL">Ramai</option>
+              </select>
+            </label>
+          </div>
+
+          {/* Wi-Fi section */}
+          <div className="rounded-2xl border border-canvas-border bg-canvas-surface p-3.5 space-y-3">
+            <label className="flex items-center justify-between font-semibold text-roast-900">
+              <span>Tersedia Wi-Fi?</span>
+              <input
+                type="checkbox"
+                checked={form.has_wifi}
+                onChange={(e) => setForm({ ...form, has_wifi: e.target.checked })}
+                className="h-4 w-4 accent-crema-500"
+              />
+            </label>
+
+            {form.has_wifi && (
+              <div className="grid grid-cols-2 gap-2.5">
+                <input
+                  type="number"
+                  min={0}
+                  value={form.wifi_speed_mbps}
+                  onChange={(e) => setForm({ ...form, wifi_speed_mbps: Number(e.target.value) })}
+                  placeholder="Mbps"
+                  className="rounded-lg border border-canvas-border bg-white px-3 py-1.5 font-mono"
+                />
+                <select
+                  value={form.wifi_policy}
+                  onChange={(e) => setForm({ ...form, wifi_policy: e.target.value })}
+                  className="rounded-lg border border-canvas-border bg-white px-3 py-1.5"
+                >
+                  <option value="FREE">Bebas</option>
+                  <option value="VOUCHER">Voucher per struk</option>
+                  <option value="TIME_LIMITED">Batas durasi</option>
+                </select>
+              </div>
+            )}
+          </div>
+
+          {/* Live Music & Extra WFC */}
+          <div className="rounded-2xl border border-canvas-border bg-canvas-surface p-3.5 space-y-3">
+            <label className="flex items-center justify-between font-semibold text-roast-900">
+              <span>Ada Live Music?</span>
+              <input
+                type="checkbox"
+                checked={form.has_live_music}
+                onChange={(e) => setForm({ ...form, has_live_music: e.target.checked })}
+                className="h-4 w-4 accent-crema-500"
+              />
+            </label>
+
+            {form.has_live_music && (
+              <input
+                type="text"
+                value={form.live_music_schedule}
+                onChange={(e) => setForm({ ...form, live_music_schedule: e.target.value })}
+                placeholder="Jadwal, mis. Jumat–Sabtu 19:30"
+                className="w-full rounded-lg border border-canvas-border bg-white px-3 py-1.5"
+              />
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <select
+                value={form.smoking_area}
+                onChange={(e) => setForm({ ...form, smoking_area: e.target.value })}
+                className="rounded-lg border border-canvas-border bg-white px-3 py-1.5"
+              >
+                <option value="">Area merokok: -</option>
+                <option value="NONE">Bebas asap</option>
+                <option value="OUTDOOR">Outdoor saja</option>
+                <option value="INDOOR_SEPARATED">Indoor terpisah</option>
+                <option value="INDOOR_ALL">Indoor boleh</option>
+              </select>
+              <select
+                value={form.parking_info}
+                onChange={(e) => setForm({ ...form, parking_info: e.target.value })}
+                className="rounded-lg border border-canvas-border bg-white px-3 py-1.5"
+              >
+                <option value="">Parkir: -</option>
+                <option value="MOTOR_ONLY">Motor saja</option>
+                <option value="CAR_LIMITED">Mobil terbatas</option>
+                <option value="CAR_SPACIOUS">Mobil luas</option>
+              </select>
+              <select
+                value={form.plug_score}
+                onChange={(e) => setForm({ ...form, plug_score: e.target.value })}
+                className="rounded-lg border border-canvas-border bg-white px-3 py-1.5"
+              >
+                <option value="PLENTY">Colokan banyak</option>
+                <option value="LIMITED">Colokan terbatas</option>
+                <option value="NONE">Tanpa colokan</option>
+              </select>
+              <select
+                value={form.noise_level}
+                onChange={(e) => setForm({ ...form, noise_level: e.target.value })}
+                className="rounded-lg border border-canvas-border bg-white px-3 py-1.5"
+              >
+                <option value="QUIET">Tenang</option>
+                <option value="MODERATE">Sedang</option>
+                <option value="NOISY">Ramai</option>
+              </select>
+            </div>
+
+            <div className="flex flex-wrap gap-4 pt-1 text-[11px]">
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={form.air_conditioned}
+                  onChange={(e) => setForm({ ...form, air_conditioned: e.target.checked })}
+                  className="accent-crema-500"
+                />
+                <span>AC</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={form.has_outdoor}
+                  onChange={(e) => setForm({ ...form, has_outdoor: e.target.checked })}
+                  className="accent-crema-500"
+                />
+                <span>Outdoor</span>
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={form.has_prayer_room}
+                  onChange={(e) => setForm({ ...form, has_prayer_room: e.target.checked })}
+                  className="accent-crema-500"
+                />
+                <span>Mushola</span>
+              </label>
+            </div>
+          </div>
+
+          <div className="sticky bottom-0 flex items-center justify-end gap-2 border-t border-canvas-border bg-white pt-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-full border border-canvas-border px-4 py-2 font-semibold text-roast-700"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-full bg-roast-900 px-5 py-2 font-semibold text-white hover:bg-crema-500 disabled:opacity-60"
+            >
+              <Save className="h-3.5 w-3.5" />
+              <span>{saving ? 'Menyimpan...' : 'Simpan Perubahan'}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export default function AdminEditDrawer({ cafe, onClose, onSaved }: AdminEditDrawerProps) {
+  if (!cafe) return null;
+  return <AdminEditDrawerContent key={cafe.id} cafe={cafe} onClose={onClose} onSaved={onSaved} />;
+}

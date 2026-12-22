@@ -22,6 +22,7 @@ import {
   normalizePlugScore,
   normalizeWifiStability,
 } from '@/lib/api';
+import CafeSlugActions from '@/components/cafes/CafeSlugActions';
 
 const PRIMARY_API_URL =
   process.env.NEXT_PUBLIC_API_URL || 'https://api.cafepulse.izerworks.my.id';
@@ -174,15 +175,21 @@ async function CafeDetailContent({ params }: { params: Promise<{ slug: string }>
               <span>Wi-Fi</span>
             </div>
             <p className="mt-1.5 text-xl font-bold font-mono text-roast-900">
-              {amenities?.wifi_speed_mbps ?? 0} Mbps
+              {amenities?.has_wifi === false
+                ? 'Tanpa Wi-Fi'
+                : `${amenities?.wifi_speed_mbps ?? 0} Mbps`}
             </p>
             <p className="text-xs text-roast-500">
-              {wifiStability === 'EXCELLENT'
+              {amenities?.has_wifi === false
+                ? 'Fokus ngobrol'
+                : wifiStability === 'EXCELLENT'
                 ? 'Stabil'
                 : wifiStability === 'FAIR'
                 ? 'Cukup stabil'
                 : 'Kurang stabil'}
-              {amenities?.wifi_policy ? ` · ${amenities.wifi_policy}` : ''}
+              {amenities?.has_wifi !== false && amenities?.wifi_policy
+                ? ` · ${amenities.wifi_policy}`
+                : ''}
             </p>
           </div>
 
@@ -229,7 +236,24 @@ async function CafeDetailContent({ params }: { params: Promise<{ slug: string }>
               Mushola
             </span>
           )}
+          {amenities?.has_live_music && (
+            <span className="rounded-full border border-crema-200 bg-crema-50 text-crema-700 px-3 py-1">
+              Live music{amenities.live_music_schedule ? ` · ${amenities.live_music_schedule}` : ''}
+            </span>
+          )}
+          {amenities?.smoking_area && (
+            <span className="rounded-full border border-canvas-border bg-canvas-surface px-3 py-1">
+              Merokok: {amenities.smoking_area}
+            </span>
+          )}
+          {amenities?.parking_info && (
+            <span className="rounded-full border border-canvas-border bg-canvas-surface px-3 py-1">
+              Parkir: {amenities.parking_info}
+            </span>
+          )}
         </section>
+
+        <CafeSlugActions cafe={cafe} />
 
         <section className="space-y-3 border-t border-canvas-border pt-6">
           <h2 className="text-sm font-bold text-roast-900">

@@ -12,6 +12,7 @@ import {
   Download,
   ExternalLink,
   LogOut,
+  Pencil,
   RefreshCw,
   Search,
   Settings,
@@ -28,8 +29,44 @@ import {
 } from '@/lib/adminApi';
 import { getAdminToken } from '@/lib/api';
 import { Cafe, CafeReview, MapsPlaceCandidate } from '@/types/cafe';
+import AdminEditDrawer from '@/components/admin/AdminEditDrawer';
 
 type AdminTab = 'analytics' | 'queue' | 'directory' | 'settings';
+type AdminReview = CafeReview & { cafe_name?: string };
+
+function MiniBarList({
+  data,
+  emptyText = 'Belum ada data.',
+  colorClass = 'bg-crema-500',
+}: {
+  data: Record<string, number>;
+  emptyText?: string;
+  colorClass?: string;
+}) {
+  const entries = Object.entries(data).sort((a, b) => b[1] - a[1]);
+  if (entries.length === 0) {
+    return <p className="text-xs text-roast-500">{emptyText}</p>;
+  }
+  const max = Math.max(...entries.map(([, v]) => v), 1);
+  return (
+    <div className="space-y-2.5">
+      {entries.map(([k, v]) => (
+        <div key={k} className="space-y-1">
+          <div className="flex items-center justify-between text-xs gap-2">
+            <span className="font-mono text-roast-700 truncate">{k}</span>
+            <span className="font-bold font-mono text-roast-900 shrink-0">{v}</span>
+          </div>
+          <div className="h-2 w-full rounded-full bg-canvas-bg overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${colorClass}`}
+              style={{ width: `${Math.max(6, Math.round((v / max) * 100))}%` }}
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function AdminDashboardPage() {
   const [adminEmail, setAdminEmail] = useState<string | null>(null);
@@ -46,7 +83,10 @@ export default function AdminDashboardPage() {
   const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
   const [queue, setQueue] = useState<AdminAuditQueue>({ cafes: [], suggestions: [] });
   const [cafes, setCafes] = useState<Cafe[]>([]);
-  const [reviews, setReviews] = useState<CafeReview[]>([]);
+  const [reviews, setReviews] = useState<AdminReview[]>([]);
+  const [editingCafe, setEditingCafe] = useState<Cafe | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
   const [health, setHealth] = useState<AdminHealth | null>(null);
   const [loadingData, setLoadingData] = useState(false);
@@ -294,7 +334,15 @@ export default function AdminDashboardPage() {
     return (
       <main className="min-h-screen bg-canvas-bg flex items-center justify-center p-6 text-sm text-roast-600">
         Memeriksa sesi admin...
-      </main>
+        <AdminEditDrawer
+        cafe={editingCafe}
+        onClose={() => setEditingCafe(null)}
+        onSaved={(msg) => {
+          flash(msg);
+          loadAll();
+        }}
+      />
+    </main>
     );
   }
 
@@ -361,7 +409,15 @@ export default function AdminDashboardPage() {
             </button>
           </form>
         </div>
-      </main>
+        <AdminEditDrawer
+        cafe={editingCafe}
+        onClose={() => setEditingCafe(null)}
+        onSaved={(msg) => {
+          flash(msg);
+          loadAll();
+        }}
+      />
+    </main>
     );
   }
 
@@ -430,7 +486,7 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        <nav className="flex flex-wrap gap-2 border-b border-canvas-border pb-3">
+        <nav className="flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-canvas-border pb-3">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -439,7 +495,7 @@ export default function AdminDashboardPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors shrink-0 whitespace-nowrap ${
                   active
                     ? 'bg-roast-900 text-white'
                     : 'border border-canvas-border bg-white text-roast-700 hover:border-crema-500'
@@ -455,6 +511,42 @@ export default function AdminDashboardPage() {
         {/* TAB 1: ANALYTICS */}
         {activeTab === 'analytics' && analytics && (
           <div className="space-y-6">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <button
+                type="button"
+                onClick={() => setActiveTab('queue')}
+                className="text-left rounded-2xl border border-crema-200 bg-crema-50 p-4 hover:border-crema-500 transition-colors"
+              >
+                <p className="text-[11px] font-mono font-bold text-crema-700 uppercase">Saran Menunggu</p>
+                <p className="mt-1 text-2xl font-extrabold font-mono text-roast-900">
+                  {analytics.pending_suggestions}
+                </p>
+                <p className="text-[11px] text-roast-600 mt-0.5">Klik untuk buka Antrean →</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('directory')}
+                className="text-left rounded-2xl border border-amber-200 bg-amber-50 p-4 hover:border-amber-500 transition-colors"
+              >
+                <p className="text-[11px] font-mono font-bold text-amber-800 uppercase">Perlu Cek Ulang (&gt;90h)</p>
+                <p className="mt-1 text-2xl font-extrabold font-mono text-roast-900">
+                  {analytics.stale_cafes_over_90d}
+                </p>
+                <p className="text-[11px] text-roast-600 mt-0.5">Klik untuk buka Direktori →</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('directory')}
+                className="text-left rounded-2xl border border-canvas-border bg-white p-4 hover:border-roast-900 transition-colors"
+              >
+                <p className="text-[11px] font-mono font-bold text-roast-600 uppercase">Kelengkapan &lt; 70%</p>
+                <p className="mt-1 text-2xl font-extrabold font-mono text-roast-900">
+                  {analytics.low_completeness_count ?? 0}
+                </p>
+                <p className="text-[11px] text-roast-500 mt-0.5">Lengkapi via Edit Drawer →</p>
+              </button>
+            </div>
+
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <div className="rounded-2xl border border-canvas-border bg-white p-4">
                 <p className="text-[11px] font-mono text-roast-400">Total Kafe</p>
@@ -473,48 +565,33 @@ export default function AdminDashboardPage() {
               <div className="rounded-2xl border border-canvas-border bg-white p-4">
                 <p className="text-[11px] font-mono text-roast-400">Kelengkapan Data</p>
                 <p className="mt-1 text-2xl font-bold font-mono text-roast-900">{analytics.avg_completeness_pct}%</p>
-                <p className="mt-1 text-[11px] text-roast-500">Perlu cek ulang: {analytics.stale_cafes_over_90d}</p>
+                <p className="mt-1 text-[11px] text-roast-500">Rata-rata seluruh kafe</p>
               </div>
               <div className="rounded-2xl border border-canvas-border bg-white p-4">
                 <p className="text-[11px] font-mono text-roast-400">Parser Gmaps Hari Ini</p>
                 <p className="mt-1 text-2xl font-bold font-mono text-roast-900">
                   {analytics.gmaps_parses_today} / {analytics.gmaps_daily_limit}
                 </p>
-                <p className="mt-1 text-[11px] text-roast-500">Saran menunggu: {analytics.pending_suggestions}</p>
+                <p className="mt-1 text-[11px] text-roast-500">Batas kuota harian</p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="rounded-2xl border border-canvas-border bg-white p-5 space-y-2.5">
+              <div className="rounded-2xl border border-canvas-border bg-white p-5 space-y-3">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-roast-500">Distribusi Klaster</h2>
-                {Object.entries(analytics.by_cluster).map(([k, v]) => (
-                  <div key={k} className="flex items-center justify-between text-xs border-b border-canvas-border pb-1.5">
-                    <span className="font-mono text-roast-700">{k}</span>
-                    <span className="font-bold text-roast-900">{v}</span>
-                  </div>
-                ))}
+                <MiniBarList data={analytics.by_cluster} colorClass="bg-crema-500" />
               </div>
-              <div className="rounded-2xl border border-canvas-border bg-white p-5 space-y-2.5">
+              <div className="rounded-2xl border border-canvas-border bg-white p-5 space-y-3">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-roast-500">Sebaran Kecamatan</h2>
-                {Object.entries(analytics.by_district).map(([k, v]) => (
-                  <div key={k} className="flex items-center justify-between text-xs border-b border-canvas-border pb-1.5">
-                    <span className="text-roast-700">{k}</span>
-                    <span className="font-bold text-roast-900">{v}</span>
-                  </div>
-                ))}
+                <MiniBarList data={analytics.by_district} colorClass="bg-roast-900" />
               </div>
-              <div className="rounded-2xl border border-canvas-border bg-white p-5 space-y-2.5">
+              <div className="rounded-2xl border border-canvas-border bg-white p-5 space-y-3">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-roast-500">Event Web (30 Hari)</h2>
-                {Object.keys(analytics.events_last_30d).length === 0 ? (
-                  <p className="text-xs text-roast-500">Belum ada event tercatat.</p>
-                ) : (
-                  Object.entries(analytics.events_last_30d).map(([k, v]) => (
-                    <div key={k} className="flex items-center justify-between text-xs border-b border-canvas-border pb-1.5">
-                      <span className="font-mono text-roast-700">{k}</span>
-                      <span className="font-bold text-roast-900">{v}</span>
-                    </div>
-                  ))
-                )}
+                <MiniBarList
+                  data={analytics.events_last_30d}
+                  colorClass="bg-emerald-600"
+                  emptyText="Belum ada event tercatat."
+                />
               </div>
             </div>
           </div>
@@ -844,10 +921,125 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
+              {selectedIds.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-crema-200 bg-crema-50 px-3.5 py-2 text-xs">
+                  <span className="font-semibold text-roast-900">
+                    {selectedIds.length} kafe terpilih
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await adminApi.bulkModerate(selectedIds, 'audited');
+                        setSelectedIds([]);
+                        flash('Kafe terpilih disetujui & tayang.');
+                        loadAll();
+                      }}
+                      className="rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-white"
+                    >
+                      Setujui
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await adminApi.bulkModerate(selectedIds, 'pending');
+                        setSelectedIds([]);
+                        flash('Kafe terpilih dipindah ke antrean audit.');
+                        loadAll();
+                      }}
+                      className="rounded-full border border-canvas-border bg-white px-3 py-1 text-[11px] font-semibold text-roast-800"
+                    >
+                      Audit Ulang
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedIds([])}
+                      className="text-[11px] text-roast-500 underline"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Mobile Card Stack */}
+              <div className="grid grid-cols-1 gap-3 md:hidden">
+                {filteredCafes.map((c) => {
+                  const checked = selectedIds.includes(c.id);
+                  const isConfirming = confirmDeleteId === c.id;
+                  return (
+                    <div key={c.id} className="rounded-2xl border border-canvas-border bg-canvas-surface p-4 space-y-2.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <label className="flex items-start gap-2 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setSelectedIds((prev) =>
+                                e.target.checked ? [...prev, c.id] : prev.filter((id) => id !== c.id)
+                              )
+                            }
+                            className="mt-1 accent-crema-500"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-bold text-roast-900">{c.name}</p>
+                            <p className="text-[11px] text-roast-500">{c.address}</p>
+                          </div>
+                        </label>
+                        <span className="rounded-full border border-canvas-border bg-white px-2 py-0.5 font-mono text-[10px]">
+                          {c.moderation_status || (c.is_active ? 'audited' : 'pending')}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] font-mono text-roast-500">
+                        <span>{c.cluster || '-'}</span>
+                        <span>
+                          {c.amenities?.has_wifi === false
+                            ? 'Tanpa Wi-Fi'
+                            : `${c.amenities?.wifi_speed_mbps ?? 0} Mbps`}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditingCafe(c)}
+                          className="inline-flex flex-1 items-center justify-center gap-1 rounded-full bg-roast-900 py-2 text-[11px] font-semibold text-white"
+                        >
+                          <Pencil className="h-3 w-3" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!isConfirming) {
+                              setConfirmDeleteId(c.id);
+                              setTimeout(() => setConfirmDeleteId(null), 3000);
+                              return;
+                            }
+                            await adminApi.deleteCafe(c.id);
+                            setConfirmDeleteId(null);
+                            flash(`'${c.name}' dihapus.`);
+                            loadAll();
+                          }}
+                          className={`rounded-full border px-3 py-2 text-[11px] font-semibold ${
+                            isConfirming
+                              ? 'border-rose-600 bg-rose-600 text-white'
+                              : 'border-rose-200 text-rose-600'
+                          }`}
+                        >
+                          {isConfirming ? 'Yakin?' : 'Hapus'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-canvas-border text-[11px] font-mono text-roast-500">
+                      <th className="py-2 pr-2 w-8"></th>
                       <th className="py-2 pr-3">Nama</th>
                       <th className="py-2 pr-3">Klaster</th>
                       <th className="py-2 pr-3">Status</th>
@@ -856,43 +1048,80 @@ export default function AdminDashboardPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredCafes.map((c) => (
-                      <tr key={c.id} className="border-b border-canvas-border/60">
-                        <td className="py-2.5 pr-3">
-                          <div className="font-semibold text-roast-900">{c.name}</div>
-                          <div className="text-[11px] text-roast-500 truncate max-w-xs">{c.address}</div>
-                        </td>
-                        <td className="py-2.5 pr-3 font-mono text-[11px] text-roast-600">{c.cluster || '-'}</td>
-                        <td className="py-2.5 pr-3 font-mono text-[11px]">{c.moderation_status || (c.is_active ? 'audited' : 'pending')}</td>
-                        <td className="py-2.5 pr-3 font-mono">{c.amenities?.wifi_speed_mbps ?? 0} Mbps</td>
-                        <td className="py-2.5 text-right whitespace-nowrap space-x-1.5">
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await adminApi.moderateCafe(c.id, 'pending');
-                              flash(`'${c.name}' dipindah ke antrean audit.`);
-                              loadAll();
-                            }}
-                            className="rounded-full border border-canvas-border px-2.5 py-1 text-[11px] hover:border-crema-500"
-                          >
-                            Audit Ulang
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (!window.confirm(`Hapus permanen '${c.name}'?`)) return;
-                              await adminApi.deleteCafe(c.id);
-                              flash(`'${c.name}' dihapus.`);
-                              loadAll();
-                            }}
-                            className="inline-flex items-center rounded-full border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
-                            title="Hapus kafe"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {filteredCafes.map((c) => {
+                      const checked = selectedIds.includes(c.id);
+                      const isConfirming = confirmDeleteId === c.id;
+                      return (
+                        <tr key={c.id} className="border-b border-canvas-border/60">
+                          <td className="py-2.5 pr-2">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) =>
+                                setSelectedIds((prev) =>
+                                  e.target.checked ? [...prev, c.id] : prev.filter((id) => id !== c.id)
+                                )
+                              }
+                              className="accent-crema-500"
+                            />
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <div className="font-semibold text-roast-900">{c.name}</div>
+                            <div className="text-[11px] text-roast-500 truncate max-w-xs">{c.address}</div>
+                          </td>
+                          <td className="py-2.5 pr-3 font-mono text-[11px] text-roast-600">{c.cluster || '-'}</td>
+                          <td className="py-2.5 pr-3 font-mono text-[11px]">{c.moderation_status || (c.is_active ? 'audited' : 'pending')}</td>
+                          <td className="py-2.5 pr-3 font-mono">
+                            {c.amenities?.has_wifi === false
+                              ? 'Tanpa Wi-Fi'
+                              : `${c.amenities?.wifi_speed_mbps ?? 0} Mbps`}
+                          </td>
+                          <td className="py-2.5 text-right whitespace-nowrap space-x-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingCafe(c)}
+                              className="inline-flex items-center gap-1 rounded-full bg-roast-900 px-3 py-1 text-[11px] font-semibold text-white hover:bg-crema-500"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await adminApi.moderateCafe(c.id, 'pending');
+                                flash(`'${c.name}' dipindah ke antrean audit.`);
+                                loadAll();
+                              }}
+                              className="rounded-full border border-canvas-border px-2.5 py-1 text-[11px] hover:border-crema-500"
+                            >
+                              Audit Ulang
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!isConfirming) {
+                                  setConfirmDeleteId(c.id);
+                                  setTimeout(() => setConfirmDeleteId(null), 3000);
+                                  return;
+                                }
+                                await adminApi.deleteCafe(c.id);
+                                setConfirmDeleteId(null);
+                                flash(`'${c.name}' dihapus.`);
+                                loadAll();
+                              }}
+                              className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                                isConfirming
+                                  ? 'border-rose-600 bg-rose-600 text-white'
+                                  : 'border-rose-200 text-rose-600 hover:bg-rose-50'
+                              }`}
+                              title="Klik 2x untuk hapus"
+                            >
+                              {isConfirming ? 'Yakin?' : <Trash2 className="h-3.5 w-3.5" />}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -908,7 +1137,7 @@ export default function AdminDashboardPage() {
                     <div key={r.id} className="flex items-start justify-between gap-3 rounded-xl border border-canvas-border bg-canvas-surface p-3 text-xs">
                       <div className="space-y-0.5">
                         <p className="font-semibold text-roast-900">
-                          {r.reviewer_name || 'Pengunjung'} · <span className="font-mono text-amber-700">★ {r.rating}/5</span> · Kafe #{r.cafe_id}
+                          {r.reviewer_name || 'Pengunjung'} · <span className="font-mono text-amber-700">★ {r.rating}/5</span> · {r.cafe_name || `Kafe #${r.cafe_id}`}
                         </p>
                         <p className="text-roast-700">{r.comment}</p>
                       </div>
@@ -1048,6 +1277,14 @@ export default function AdminDashboardPage() {
           </div>
         )}
       </div>
+      <AdminEditDrawer
+        cafe={editingCafe}
+        onClose={() => setEditingCafe(null)}
+        onSaved={(msg) => {
+          flash(msg);
+          loadAll();
+        }}
+      />
     </main>
   );
 }

@@ -250,3 +250,12 @@ body {
   color: #1E1714 !important;
   background: #EDE5DF !important;
 }
+
+/* Utility: hide native scrollbar on horizontal pill strips */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

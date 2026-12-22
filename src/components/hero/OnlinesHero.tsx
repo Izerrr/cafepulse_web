@@ -46,7 +46,7 @@ export default function OnlinesHero({
   return (
     <section
       ref={heroRef}
-      className="relative w-full overflow-hidden bg-canvas-bg border-b border-canvas-border select-none min-h-[calc(100svh-57px)] flex flex-col justify-center"
+      className="relative w-full overflow-hidden bg-canvas-bg border-b border-canvas-border select-none py-10 sm:py-14 md:min-h-[calc(100svh-57px)] flex flex-col justify-center"
     >
       {/* 0. Subtle Surakarta Map Blueprint Overlay (Cartographic Radar Background) */}
       <div
@@ -265,7 +265,10 @@ export default function OnlinesHero({
           </div>
 
           {/* Massive Display Title with Warm Amber Dot */}
-          <h1 className="onlines-display-title leading-none text-center">
+          <h1
+            className="onlines-display-title leading-none text-center"
+            style={{ fontSize: 'clamp(3rem, 12vw, 7rem)' }}
+          >
             cafepulse<span className="text-crema-500">.</span>
           </h1>
         </motion.div>

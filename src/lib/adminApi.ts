@@ -18,6 +18,7 @@ export interface AdminAnalytics {
   pending_suggestions: number;
   avg_wifi_mbps: number | null;
   avg_completeness_pct: number;
+  low_completeness_count?: number;
   stale_cafes_over_90d: number;
   events_last_30d: Record<string, number>;
   gmaps_parses_today: number;
@@ -220,5 +221,23 @@ export const adminApi = {
       body: JSON.stringify(payload),
     });
     return res.data;
+  },
+
+  async updateCafe(id: number, payload: Record<string, unknown>): Promise<Cafe> {
+    const res = await adminFetch<{ data: Cafe }>(`/api/cafes/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async bulkModerate(
+    ids: number[],
+    moderation_status: 'pending' | 'audited' | 'rejected'
+  ): Promise<{ updated: number }> {
+    return adminFetch('/api/admin/cafes/bulk-moderate', {
+      method: 'POST',
+      body: JSON.stringify({ ids, moderation_status }),
+    });
   },
 };

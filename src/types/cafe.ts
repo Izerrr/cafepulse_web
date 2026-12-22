@@ -11,10 +11,25 @@ export type ModerationStatus = 'pending' | 'audited' | 'rejected';
 export type WifiPolicy = 'FREE' | 'VOUCHER' | 'TIME_LIMITED';
 export type SeatingType = 'SOFA' | 'WOODEN' | 'BAR' | 'OUTDOOR' | 'MIXED';
 export type PriceTier = 'BUDGET' | 'MID' | 'PREMIUM';
+export type SmokingArea = 'NONE' | 'OUTDOOR' | 'INDOOR_SEPARATED' | 'INDOOR_ALL';
+export type ParkingInfo = 'MOTOR_ONLY' | 'CAR_LIMITED' | 'CAR_SPACIOUS';
+
+export interface LivePulse {
+  consensus: CrowdDensity;
+  total_reports: number;
+  counts: {
+    LOW: number;
+    MODERATE: number;
+    FULL: number;
+  };
+  last_reported_at: string;
+  window_hours: number;
+}
 
 export interface CafeAmenities {
   id?: number;
   cafe_id?: number;
+  has_wifi?: boolean;
   wifi_speed_mbps: number;
   wifi_stability: WifiStability | string;
   plug_score: PlugScore | string;
@@ -22,6 +37,10 @@ export interface CafeAmenities {
   wifi_policy?: WifiPolicy | null;
   seating_type?: SeatingType | null;
   price_tier?: PriceTier | null;
+  has_live_music?: boolean;
+  live_music_schedule?: string | null;
+  smoking_area?: SmokingArea | null;
+  parking_info?: ParkingInfo | null;
   has_outdoor: boolean;
   air_conditioned: boolean;
   has_prayer_room: boolean;
@@ -66,6 +85,7 @@ export interface Cafe {
   updated_at: string;
   amenities?: CafeAmenities;
   reviews?: CafeReview[];
+  live_pulse?: LivePulse | null;
 }
 
 export interface PublicSettings {

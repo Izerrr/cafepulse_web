@@ -70,6 +70,8 @@ export default function HomePage() {
   const [filters, setFilters] = useState<FilterState>(initialFilters);
   const [currentMood, setCurrentMood] = useState<MoodMode>('ALL');
   const [openNowOnly, setOpenNowOnly] = useState(false);
+  const [wifiFilter, setWifiFilter] = useState<'ALL' | 'HAS_WIFI' | 'NO_WIFI'>('ALL');
+  const [liveMusicFilter, setLiveMusicFilter] = useState<'ALL' | 'WITH' | 'WITHOUT'>('ALL');
   const [clusterFilter, setClusterFilter] = useState<'ALL' | CafeCluster>('ALL');
   const [priceFilter, setPriceFilter] = useState<'ALL' | PriceTier>('ALL');
   const [viewMode, setViewMode] = useState<ViewMode>('both');
@@ -257,9 +259,14 @@ export default function HomePage() {
       }
 
       const amenities = cafe.amenities;
+      if (wifiFilter === 'HAS_WIFI' && amenities?.has_wifi === false) return false;
+      if (wifiFilter === 'NO_WIFI' && amenities?.has_wifi !== false) return false;
+      if (liveMusicFilter === 'WITH' && !amenities?.has_live_music) return false;
+      if (liveMusicFilter === 'WITHOUT' && amenities?.has_live_music) return false;
+
       if (!amenities) return true;
 
-      if (filters.minWifiSpeed > 0 && amenities.wifi_speed_mbps < filters.minWifiSpeed) {
+      if (filters.minWifiSpeed > 0 && (amenities.has_wifi === false || amenities.wifi_speed_mbps < filters.minWifiSpeed)) {
         return false;
       }
       if (filters.plugScore !== 'ALL' && amenities.plug_score !== filters.plugScore) {
@@ -274,7 +281,7 @@ export default function HomePage() {
 
       return true;
     });
-  }, [allCafes, filters, currentMood, bookmarkedIds, openNowOnly, clusterFilter, priceFilter]);
+  }, [allCafes, filters, currentMood, bookmarkedIds, openNowOnly, wifiFilter, liveMusicFilter, clusterFilter, priceFilter]);
 
   const maintenanceBanner = publicSettings?.maintenance_banner?.trim() || '';
   const heroAnnouncement = publicSettings?.hero_announcement?.trim() || '';
@@ -325,6 +332,8 @@ export default function HomePage() {
             setFilters(initialFilters);
             setCurrentMood('ALL');
             setOpenNowOnly(false);
+            setWifiFilter('ALL');
+            setLiveMusicFilter('ALL');
             setClusterFilter('ALL');
             setPriceFilter('ALL');
           }}
@@ -375,6 +384,28 @@ export default function HomePage() {
                 <option value="BUDGET">Budget (&lt; 20k)</option>
                 <option value="MID">Menengah (20–35k)</option>
                 <option value="PREMIUM">Premium (&gt; 35k)</option>
+              </select>
+
+              <select
+                value={wifiFilter}
+                onChange={(e) => setWifiFilter(e.target.value as 'ALL' | 'HAS_WIFI' | 'NO_WIFI')}
+                aria-label="Filter ketersediaan Wi-Fi"
+                className="rounded-full border border-canvas-border bg-white px-3 py-1 text-xs font-medium text-roast-700 focus:border-crema-500 focus:outline-none"
+              >
+                <option value="ALL">Wi-Fi: Semua</option>
+                <option value="HAS_WIFI">Ada Wi-Fi</option>
+                <option value="NO_WIFI">Tanpa Wi-Fi</option>
+              </select>
+
+              <select
+                value={liveMusicFilter}
+                onChange={(e) => setLiveMusicFilter(e.target.value as 'ALL' | 'WITH' | 'WITHOUT')}
+                aria-label="Filter live music"
+                className="rounded-full border border-canvas-border bg-white px-3 py-1 text-xs font-medium text-roast-700 focus:border-crema-500 focus:outline-none"
+              >
+                <option value="ALL">Live Music: Semua</option>
+                <option value="WITH">Ada Live Music</option>
+                <option value="WITHOUT">Tanpa Live Music</option>
               </select>
             </div>
 
@@ -451,7 +482,17 @@ export default function HomePage() {
           </div>
 
           {isLoading && (
-            <div className="h-96 rounded-3xl border border-canvas-border bg-white animate-pulse" />
+            <div className="space-y-6">
+              <div className="h-[58dvh] min-h-[320px] sm:h-115 rounded-3xl border border-canvas-border bg-white animate-pulse" />
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                {[1, 2, 3].map((n) => (
+                  <div
+                    key={n}
+                    className="h-64 rounded-2xl border border-canvas-border bg-white animate-pulse"
+                  />
+                ))}
+              </div>
+            </div>
           )}
 
           {isError && (

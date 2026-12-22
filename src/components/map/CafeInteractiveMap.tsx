@@ -32,6 +32,15 @@ interface CafeInteractiveMapProps {
 
 const SOLO_CENTER = { lat: -7.562, lng: 110.818 };
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
 const CATEGORY_LABELS: Record<PlaceCategory, string> = {
   cafe: "☕ Kafe & Coffee",
   warkop: "🍵 Warkop & Wedangan",
@@ -664,6 +673,10 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
         const popupEl = document.createElement("div");
         popupEl.id = `popup-cafe-${cafe.id}`;
         popupEl.style.cssText = "font-family: inherit; min-width: 220px; max-width: 265px;";
+        const hasWifi = cafe.amenities?.has_wifi !== false;
+        const wifiLabel = hasWifi ? `${cafe.amenities?.wifi_speed_mbps || 0} Mbps` : "Tanpa Wi-Fi";
+        const safeName = escapeHtml(cafe.name || "");
+        const safeAddr = escapeHtml(cafe.address || "");
         popupEl.innerHTML = `
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding-right: 26px;">
             <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #2A7B52; background: rgba(42,123,82,0.12); padding: 2px 8px; border-radius: 99px;">
@@ -674,15 +687,15 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
             </span>
           </div>
           <h4 style="font-size: 14px; font-weight: 800; color: #1E1714; margin: 0 0 4px 0; line-height: 1.25;">
-            ${cafe.name}
+            ${safeName}
           </h4>
           <p style="font-size: 11px; color: #68554B; margin: 0 0 8px 0; line-height: 1.35;">
-            ${cafe.address}
+            ${safeAddr}
           </p>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; font-size: 10px; font-family: monospace;">
             <div style="background: #FBF9F5; border: 1px solid rgba(45,30,20,0.08); padding: 4px 6px; border-radius: 8px; text-align: center;">
               <span style="color: #7E6A5E; display: block; font-size: 9px;">WI-FI</span>
-              <b style="color: #0284C7; font-size: 11px;">${wifiSpeed} Mbps</b>
+              <b style="color: #0284C7; font-size: 11px;">${wifiLabel}</b>
             </div>
             <div style="background: #FBF9F5; border: 1px solid rgba(45,30,20,0.08); padding: 4px 6px; border-radius: 8px; text-align: center;">
               <span style="color: #7E6A5E; display: block; font-size: 9px;">SUASANA</span>
@@ -1081,8 +1094,8 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
       {/* Main Map + Inspector Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Map Canvas (isolated stacking context so Leaflet panes never cover modals/navbar) */}
-        <div className="lg:col-span-8 isolate relative z-0 rounded-3xl overflow-hidden border border-canvas-border shadow-md bg-canvas-elevated min-h-115">
-          <div ref={mapContainerRef} className="w-full h-115 sm:h-130 z-0" />
+        <div className="lg:col-span-8 isolate relative z-0 rounded-3xl overflow-hidden border border-canvas-border shadow-md bg-canvas-elevated min-h-[340px]">
+          <div ref={mapContainerRef} className="w-full h-[58dvh] min-h-[340px] sm:h-130 z-0" />
 
           {/* Floating Map Legend */}
           <div className="absolute bottom-4 left-4 z-10 p-3 rounded-2xl bg-canvas-surface/95 backdrop-blur-md border border-canvas-border shadow-lg flex flex-wrap items-center gap-3 text-[11px] font-mono">

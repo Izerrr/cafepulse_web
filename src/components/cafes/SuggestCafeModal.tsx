@@ -39,11 +39,16 @@ export default function SuggestCafeModal({ isOpen, onClose }: SuggestCafeModalPr
 
   useEffect(() => {
     if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
@@ -321,7 +326,7 @@ export default function SuggestCafeModal({ isOpen, onClose }: SuggestCafeModalPr
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-canvas-border">
+            <div className="flex items-center justify-end gap-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t border-canvas-border">
               <button
                 type="button"
                 onClick={onClose}

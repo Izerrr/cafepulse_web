@@ -13,6 +13,7 @@ import {
   Edit2,
   Bookmark,
   MessageSquarePlus,
+  Music,
 } from 'lucide-react';
 import { Cafe } from '@/types/cafe';
 import {
@@ -23,6 +24,7 @@ import {
   normalizePlugScore,
   normalizeWifiStability,
 } from '@/lib/api';
+import CrowdPulseBar from '@/components/cafes/CrowdPulseBar';
 
 interface CafeCardProps {
   cafe: Cafe;
@@ -45,7 +47,9 @@ export default function CafeCard({
 }: CafeCardProps) {
   const { amenities } = cafe;
 
-  const wifiSpeed = amenities?.wifi_speed_mbps || 0;
+  const hasWifi = amenities?.has_wifi !== false;
+  const wifiSpeed = hasWifi ? amenities?.wifi_speed_mbps || 0 : 0;
+  const hasLiveMusic = Boolean(amenities?.has_live_music);
   const wifiStability = normalizeWifiStability(amenities?.wifi_stability);
   const plugScore = normalizePlugScore(amenities?.plug_score);
   const noiseLevel = normalizeNoiseLevel(amenities?.noise_level);
@@ -168,10 +172,18 @@ export default function CafeCard({
               <span>Wi-Fi</span>
             </div>
             <div className="mt-1 text-base font-bold text-roast-900 font-mono">
-              {wifiSpeed} <span className="text-[10px] font-normal text-roast-400">Mbps</span>
+              {hasWifi ? (
+                <>
+                  {wifiSpeed} <span className="text-[10px] font-normal text-roast-400">Mbps</span>
+                </>
+              ) : (
+                <span className="text-xs font-sans text-roast-500">Tanpa Wi-Fi</span>
+              )}
             </div>
             <div className="text-[10px] text-accent-blue font-medium">
-              {wifiStability === 'EXCELLENT'
+              {!hasWifi
+                ? 'Fokus ngobrol'
+                : wifiStability === 'EXCELLENT'
                 ? 'Sangat Stabil'
                 : wifiStability === 'FAIR'
                 ? 'Cukup Stabil'
@@ -229,11 +241,21 @@ export default function CafeCard({
               🕌 Mushola
             </span>
           )}
+          {hasLiveMusic && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-crema-200 bg-crema-50 px-2.5 py-0.5 text-[11px] font-medium text-crema-700">
+              <Music className="h-3 w-3" />
+              <span>Live music</span>
+            </span>
+          )}
           <span className="text-roast-400 text-[11px] font-mono ml-auto">
             {openNow === true ? 'Buka · ' : openNow === false ? 'Tutup · ' : ''}
             {auditedLabel ? `${auditedLabel} · ` : ''}
             {cafe.total_reviews} ulasan
           </span>
+        </div>
+
+        <div className="mt-4">
+          <CrowdPulseBar cafeId={cafe.id} initialPulse={cafe.live_pulse} compact />
         </div>
       </div>
 

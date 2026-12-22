@@ -6,6 +6,7 @@ import {
   CreateCafeInput,
   CreateReviewInput,
   CrowdDensity,
+  LivePulse,
   MapsPlaceCandidate,
   NoiseLevel,
   PlaceCategory,
@@ -91,6 +92,17 @@ export function getGoogleMapsPlaceUrl(cafe: {
     return `https://www.google.com/maps/search/?api=1&query=${cafe.latitude},${cafe.longitude}&query_place_id=${encodeURIComponent(pid)}`;
   }
   return `https://www.google.com/maps/search/?api=1&query=${cafe.latitude},${cafe.longitude}`;
+}
+
+export function formatRelativeTime(isoDate?: string | null): string | null {
+  if (!isoDate) return null;
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const diffMins = Math.floor((Date.now() - parsed.getTime()) / 60000);
+  if (diffMins <= 1) return 'baru saja';
+  if (diffMins < 60) return `${diffMins} mnt lalu`;
+  const diffHours = Math.floor(diffMins / 60);
+  return `${diffHours} jam lalu`;
 }
 
 export function formatLastAudited(isoDate?: string | null): string | null {
@@ -443,23 +455,25 @@ export const api = {
     }).catch(() => {});
   },
 
-  // Fetch single cafe details by numeric ID or URL slug
+  // 1-tap crowd pulse check-in ("Rame Beneran Gak?")
+  async submitCrowdPulse(
+    cafeId: number,
+    status: CrowdDensity
+  ): Promise<{ status: string; message: string; live_pulse: LivePulse | null }> {
+    return fetchWithFallback<{ status: string; message: string; live_pulse: LivePulse | null }>(
+      `/api/cafes/${cafeId}/pulse`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ status }),
+      }
+    );
+  },
+
+  // Fetch single cafe details by numeric ID or URL slug (strictly from backend)
   async getCafeByIdOrSlug(idOrSlug: number | string): Promise<CafeDetailResponse> {
-    const response = await fetchWithFallback<CafeDetailResponse>(
+    return fetchWithFallback<CafeDetailResponse>(
       `/api/cafes/${encodeURIComponent(String(idOrSlug))}`
     );
-    if (response?.data) {
-      const localRevs = getLocalReviews(response.data.id);
-      const apiRevs = response.data.reviews || [];
-      if (localRevs.length > 0) {
-        const dedupedLocal = localRevs.filter(
-          (lr) => !apiRevs.some((ar) => ar.comment === lr.comment && ar.rating === lr.rating)
-        );
-        response.data.reviews = [...dedupedLocal, ...apiRevs];
-        response.data.total_reviews = response.data.reviews.length;
-      }
-    }
-    return response;
   },
 
   // Fetch single cafe details including reviews (merged with offline local reviews if any)

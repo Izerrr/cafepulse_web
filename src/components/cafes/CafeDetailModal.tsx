@@ -1,18 +1,17 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   api,
-  deleteLocalReview,
   getGoogleMapsPlaceUrl,
-  getLocalReviews,
   normalizeCrowdDensity,
   normalizeNoiseLevel,
   normalizePlugScore,
   normalizeWifiStability,
 } from '@/lib/api';
 import { Cafe } from '@/types/cafe';
+import CrowdPulseBar from '@/components/cafes/CrowdPulseBar';
 import {
   X,
   MapPin,
@@ -21,6 +20,7 @@ import {
   Plug,
   Volume2,
   Share2,
+  Check,
   Edit2,
   Star,
   ExternalLink,
@@ -44,14 +44,19 @@ export default function CafeDetailModal({
   isCurator = false,
 }: CafeDetailModalProps) {
   const queryClient = useQueryClient();
+  const [copiedShare, setCopiedShare] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     if (!cafe) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
+      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [cafe, onClose]);
@@ -76,7 +81,6 @@ export default function CafeDetailModal({
   const currentCafe = detailData?.data || cafe;
   const amenities = currentCafe.amenities;
   const reviews = currentCafe.reviews || [];
-  const localReviewIds = new Set(getLocalReviews(currentCafe.id).map((r) => r.id));
 
   const avgFromReviews =
     reviews.length > 0
@@ -102,15 +106,15 @@ export default function CafeDetailModal({
       navigator
         .share({
           title: currentCafe.name,
-          text: `Cek ${currentCafe.name} di cafepulse. — Wi-Fi ${
-            amenities?.wifi_speed_mbps || 0
-          } Mbps.`,
+          text: `Cek ${currentCafe.name} di cafepulse.`,
           url: shareUrl,
         })
         .catch(() => {});
     } else {
-      navigator.clipboard.writeText(shareUrl);
-      alert('Tautan kafe berhasil disalin.');
+      navigator.clipboard.writeText(shareUrl).then(() => {
+        setCopiedShare(true);
+        setTimeout(() => setCopiedShare(false), 2000);
+      }).catch(() => {});
     }
   };
 
@@ -189,14 +193,21 @@ export default function CafeDetailModal({
               <button
                 type="button"
                 onClick={() => {
-                  if (confirm(`Hapus "${currentCafe.name}" dari direktori?`)) {
-                    deleteMutation.mutate(currentCafe.id);
+                  if (!confirmDelete) {
+                    setConfirmDelete(true);
+                    setTimeout(() => setConfirmDelete(false), 3000);
+                    return;
                   }
+                  deleteMutation.mutate(currentCafe.id);
                 }}
-                title="Hapus kafe (Mode Kurator)"
-                className="flex h-7 w-7 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600 transition-colors hover:bg-rose-600 hover:text-white"
+                title="Hapus kafe (klik 2x untuk konfirmasi)"
+                className={`flex items-center justify-center rounded-full border px-2.5 h-7 text-[11px] font-semibold transition-colors ${
+                  confirmDelete
+                    ? 'border-rose-600 bg-rose-600 text-white'
+                    : 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white'
+                }`}
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                {confirmDelete ? 'Yakin?' : <Trash2 className="h-3.5 w-3.5" />}
               </button>
             )}
 
@@ -205,8 +216,17 @@ export default function CafeDetailModal({
               onClick={handleShare}
               className="flex items-center gap-1.5 rounded-full border border-canvas-border bg-white px-3 py-1.5 text-xs font-semibold text-roast-900 transition-colors hover:border-canvas-border-hover hover:bg-canvas-bg"
             >
-              <Share2 className="h-3 w-3" />
-              <span className="hidden sm:inline">Bagikan</span>
+              {copiedShare ? (
+                <>
+                  <Check className="h-3 w-3 text-emerald-600" />
+                  <span className="hidden sm:inline">Tersalin</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-3 w-3" />
+                  <span className="hidden sm:inline">Bagikan</span>
+                </>
+              )}
             </button>
 
             <button
@@ -221,6 +241,8 @@ export default function CafeDetailModal({
         </div>
 
         <div className="overflow-y-auto overscroll-contain p-6 space-y-6">
+          <CrowdPulseBar cafeId={currentCafe.id} initialPulse={currentCafe.live_pulse} />
+
           <div className="rounded-xl border border-canvas-border bg-canvas-surface p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -468,20 +490,6 @@ export default function CafeDetailModal({
 
                     <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-roast-400">
                       <span>{rev.created_at ? rev.created_at.slice(0, 10) : '-'}</span>
-                      {localReviewIds.has(rev.id) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            deleteLocalReview(currentCafe.id, rev.id);
-                            queryClient.invalidateQueries({
-                              queryKey: ['cafe-detail', currentCafe.id],
-                            });
-                          }}
-                          className="text-rose-500 hover:underline font-semibold"
-                        >
-                          Hapus Ulasan Lokal Saya
-                        </button>
-                      )}
                     </div>
                   </div>
                 ))}
