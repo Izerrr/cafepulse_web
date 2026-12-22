@@ -209,6 +209,13 @@ export default function HomePage() {
     }
   };
 
+  const handleToggleFocusMode = (isFocus: boolean) => {
+    setFilters((prev) => ({
+      ...prev,
+      crowdDensity: isFocus ? 'LOW' : 'ALL',
+    }));
+  };
+
   const handleSelectCafe = (cafe: Cafe) => {
     api.recordEvent({ event_type: 'open_cafe_detail', cafe_id: cafe.id });
     setSelectedCafe(cafe);
@@ -265,11 +272,18 @@ export default function HomePage() {
         </div>
       )}
 
+      {heroAnnouncement && (
+        <div className="border-b border-crema-200 bg-crema-50 px-4 py-2 text-center text-xs font-medium text-crema-700">
+          {heroAnnouncement}
+        </div>
+      )}
+
       <OnlinesHero
         onScrollToExplore={scrollToExplore}
-        onOpenSuggestModal={() => setIsSuggestModalOpen(true)}
+        onOpenMapView={handleOpenMapView}
         totalCafes={allCafes.length}
-        heroAnnouncement={heroAnnouncement}
+        cafes={allCafes}
+        onToggleFocusMode={handleToggleFocusMode}
       />
 
       <div ref={exploreRef} className="scroll-mt-14">

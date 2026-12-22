@@ -1,0 +1,822 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import {
+  Activity,
+  ArrowLeft,
+  BarChart3,
+  CheckCircle2,
+  ClipboardList,
+  Coffee,
+  Download,
+  ExternalLink,
+  LogOut,
+  RefreshCw,
+  Search,
+  Settings,
+  ShieldCheck,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
+import {
+  adminApi,
+  AdminAnalytics,
+  AdminAuditLog,
+  AdminAuditQueue,
+  AdminHealth,
+} from '@/lib/adminApi';
+import { getAdminToken } from '@/lib/api';
+import { Cafe, CafeReview, MapsPlaceCandidate } from '@/types/cafe';
+
+type AdminTab = 'analytics' | 'queue' | 'directory' | 'settings';
+
+export default function AdminDashboardPage() {
+  const [adminEmail, setAdminEmail] = useState<string | null>(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+
+  // Login form
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loggingIn, setLoggingIn] = useState(false);
+
+  // Tabs & data
+  const [activeTab, setActiveTab] = useState<AdminTab>('analytics');
+  const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
+  const [queue, setQueue] = useState<AdminAuditQueue>({ cafes: [], suggestions: [] });
+  const [cafes, setCafes] = useState<Cafe[]>([]);
+  const [reviews, setReviews] = useState<CafeReview[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
+  const [health, setHealth] = useState<AdminHealth | null>(null);
+  const [loadingData, setLoadingData] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [dataError, setDataError] = useState<string | null>(null);
+
+  // Settings form
+  const [publicReviewsEnabled, setPublicReviewsEnabled] = useState(true);
+  const [publicMapScanEnabled, setPublicMapScanEnabled] = useState(true);
+  const [defaultMapEngine, setDefaultMapEngine] = useState<'leaflet' | 'google'>('leaflet');
+  const [maintenanceBanner, setMaintenanceBanner] = useState('');
+  const [heroAnnouncement, setHeroAnnouncement] = useState('');
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  // Gmaps parser tool
+  const [gmapsInput, setGmapsInput] = useState('');
+  const [parsingGmaps, setParsingGmaps] = useState(false);
+  const [parsedResult, setParsedResult] = useState<{
+    already_synced: boolean;
+    candidate: MapsPlaceCandidate;
+  } | null>(null);
+
+  const [cafeSearch, setCafeSearch] = useState('');
+
+  const flash = (msg: string) => {
+    setStatusNotice(msg);
+    setTimeout(() => setStatusNotice(null), 3500);
+  };
+
+  const loadAll = useCallback(async () => {
+    setLoadingData(true);
+    setDataError(null);
+    try {
+      const [ana, q, cafeList, revList, sett, logs, hl] = await Promise.all([
+        adminApi.getAnalytics(),
+        adminApi.getAuditQueue(),
+        adminApi.listAllCafes(),
+        adminApi.listReviews(),
+        adminApi.getSettings(),
+        adminApi.getAuditLogs(),
+        adminApi.getHealth(),
+      ]);
+      setAnalytics(ana);
+      setQueue(q);
+      setCafes(cafeList);
+      setReviews(revList);
+      setAuditLogs(logs);
+      setHealth(hl);
+
+      const s = sett.data || {};
+      if (s.public_reviews_enabled) setPublicReviewsEnabled(Boolean(s.public_reviews_enabled.value));
+      if (s.public_map_scan_enabled) setPublicMapScanEnabled(Boolean(s.public_map_scan_enabled.value));
+      if (s.default_map_engine?.value === 'google' || s.default_map_engine?.value === 'leaflet') {
+        setDefaultMapEngine(s.default_map_engine.value);
+      }
+      if (typeof s.maintenance_banner?.value === 'string') {
+        setMaintenanceBanner(s.maintenance_banner.value);
+      }
+      if (typeof s.hero_announcement?.value === 'string') {
+        setHeroAnnouncement(s.hero_announcement.value);
+      }
+    } catch (err: unknown) {
+      setDataError(err instanceof Error ? err.message : 'Gagal memuat data admin.');
+    } finally {
+      setLoadingData(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const verifySession = async () => {
+      const token = getAdminToken();
+      if (!token) {
+        if (active) setCheckingAuth(false);
+        return;
+      }
+      try {
+        const admin = await adminApi.me();
+        if (!active) return;
+        setAdminEmail(admin.email);
+        await loadAll();
+      } catch {
+        adminApi.logout();
+        if (active) setAdminEmail(null);
+      } finally {
+        if (active) setCheckingAuth(false);
+      }
+    };
+    void verifySession();
+    return () => {
+      active = false;
+    };
+  }, [loadAll]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoggingIn(true);
+    setLoginError(null);
+    try {
+      const admin = await adminApi.login(emailInput, passwordInput);
+      setAdminEmail(admin.email);
+      setPasswordInput('');
+      await loadAll();
+    } catch (err: unknown) {
+      setLoginError(err instanceof Error ? err.message : 'Login gagal.');
+    } finally {
+      setLoggingIn(false);
+    }
+  };
+
+  const handleLogout = () => {
+    adminApi.logout();
+    setAdminEmail(null);
+  };
+
+  const handleParseGmaps = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!gmapsInput.trim()) return;
+    setParsingGmaps(true);
+    setDataError(null);
+    setParsedResult(null);
+    try {
+      const res = await adminApi.parseGmapsUrl(gmapsInput.trim());
+      setParsedResult(res);
+      flash('Tautan Google Maps berhasil diurai lewat backend Flask.');
+    } catch (err: unknown) {
+      setDataError(err instanceof Error ? err.message : 'Gagal mengurai tautan.');
+    } finally {
+      setParsingGmaps(false);
+    }
+  };
+
+  const handleExportCatalog = () => {
+    const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), cafes }, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'cafepulse-catalog.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    setDataError(null);
+    try {
+      await adminApi.updateSettings({
+        public_reviews_enabled: publicReviewsEnabled,
+        public_map_scan_enabled: publicMapScanEnabled,
+        default_map_engine: defaultMapEngine,
+        maintenance_banner: maintenanceBanner.trim(),
+        hero_announcement: heroAnnouncement.trim(),
+      });
+      flash('Pengaturan web berhasil disimpan.');
+      await loadAll();
+    } catch (err: unknown) {
+      setDataError(err instanceof Error ? err.message : 'Gagal menyimpan pengaturan.');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  if (checkingAuth) {
+    return (
+      <main className="min-h-screen bg-canvas-bg flex items-center justify-center p-6 text-sm text-roast-600">
+        Memeriksa sesi admin...
+      </main>
+    );
+  }
+
+  if (!adminEmail) {
+    return (
+      <main className="min-h-screen bg-canvas-bg flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-3xl border border-canvas-border bg-white p-7 shadow-sm space-y-5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-crema-500" />
+              <h1 className="text-lg font-bold text-roast-900">Admin CafePulse</h1>
+            </div>
+            <Link href="/" className="text-xs font-medium text-roast-500 hover:text-crema-600">
+              ← Peta Solo
+            </Link>
+          </div>
+
+          <p className="text-xs text-roast-600 leading-relaxed">
+            Masuk dengan email dan password admin yang dikonfigurasi pada environment backend Flask (`ADMIN_EMAIL` &amp; `ADMIN_PASSWORD_HASH`).
+          </p>
+
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div className="space-y-1">
+              <label htmlFor="admin-email" className="text-xs font-semibold text-roast-800 block">
+                Email Admin
+              </label>
+              <input
+                id="admin-email"
+                type="email"
+                required
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                placeholder="admin@cafepulse.id"
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3.5 py-2.5 text-sm text-roast-900 focus:border-crema-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="admin-password" className="text-xs font-semibold text-roast-800 block">
+                Password
+              </label>
+              <input
+                id="admin-password"
+                type="password"
+                required
+                value={passwordInput}
+                onChange={(e) => setPasswordInput(e.target.value)}
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3.5 py-2.5 text-sm text-roast-900 focus:border-crema-500 focus:outline-none"
+              />
+            </div>
+
+            {loginError && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
+                {loginError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loggingIn}
+              className="w-full rounded-full bg-roast-900 py-2.5 text-xs font-semibold text-white hover:bg-crema-500 disabled:opacity-60 transition-colors"
+            >
+              {loggingIn ? 'Memverifikasi...' : 'Masuk ke Dashboard'}
+            </button>
+          </form>
+        </div>
+      </main>
+    );
+  }
+
+  const filteredCafes = cafes.filter(
+    (c) =>
+      c.name.toLowerCase().includes(cafeSearch.toLowerCase()) ||
+      c.address.toLowerCase().includes(cafeSearch.toLowerCase())
+  );
+
+  const tabs: Array<{ id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+    { id: 'queue', label: `Antrean (${queue.cafes.length + queue.suggestions.length})`, icon: ClipboardList },
+    { id: 'directory', label: `Kafe & Ulasan`, icon: Coffee },
+    { id: 'settings', label: 'Kontrol Web', icon: Settings },
+  ];
+
+  return (
+    <main className="min-h-screen bg-canvas-bg text-roast-900">
+      <header className="sticky top-0 z-30 border-b border-canvas-border bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8 gap-3">
+          <div className="flex items-center gap-3">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1 rounded-full border border-canvas-border px-3 py-1.5 text-xs font-medium text-roast-700 hover:border-crema-500"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Web Publik</span>
+            </Link>
+            <div>
+              <h1 className="text-sm font-bold text-roast-900">Panel Admin CafePulse</h1>
+              <p className="text-[11px] font-mono text-roast-400">{adminEmail}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={loadAll}
+              disabled={loadingData}
+              className="inline-flex items-center gap-1.5 rounded-full border border-canvas-border px-3 py-1.5 text-xs font-medium text-roast-700 hover:border-crema-500"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingData ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 rounded-full bg-roast-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-600 transition-colors"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Keluar</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+        {statusNotice && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
+            {statusNotice}
+          </div>
+        )}
+        {dataError && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800">
+            {dataError}
+          </div>
+        )}
+
+        <nav className="flex flex-wrap gap-2 border-b border-canvas-border pb-3">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-roast-900 text-white'
+                    : 'border border-canvas-border bg-white text-roast-700 hover:border-crema-500'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* TAB 1: ANALYTICS */}
+        {activeTab === 'analytics' && analytics && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="rounded-2xl border border-canvas-border bg-white p-4">
+                <p className="text-[11px] font-mono text-roast-400">Total Kafe</p>
+                <p className="mt-1 text-2xl font-bold font-mono text-roast-900">{analytics.total_cafes}</p>
+                <p className="mt-1 text-[11px] text-roast-500">
+                  Audited: {analytics.by_moderation_status.audited ?? 0} · Pending: {analytics.by_moderation_status.pending ?? 0}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-canvas-border bg-white p-4">
+                <p className="text-[11px] font-mono text-roast-400">Rata-rata Wi-Fi</p>
+                <p className="mt-1 text-2xl font-bold font-mono text-roast-900">
+                  {analytics.avg_wifi_mbps !== null ? `${analytics.avg_wifi_mbps} Mbps` : '-'}
+                </p>
+                <p className="mt-1 text-[11px] text-roast-500">{analytics.total_reviews} ulasan masuk</p>
+              </div>
+              <div className="rounded-2xl border border-canvas-border bg-white p-4">
+                <p className="text-[11px] font-mono text-roast-400">Kelengkapan Data</p>
+                <p className="mt-1 text-2xl font-bold font-mono text-roast-900">{analytics.avg_completeness_pct}%</p>
+                <p className="mt-1 text-[11px] text-roast-500">Perlu cek ulang: {analytics.stale_cafes_over_90d}</p>
+              </div>
+              <div className="rounded-2xl border border-canvas-border bg-white p-4">
+                <p className="text-[11px] font-mono text-roast-400">Parser Gmaps Hari Ini</p>
+                <p className="mt-1 text-2xl font-bold font-mono text-roast-900">
+                  {analytics.gmaps_parses_today} / {analytics.gmaps_daily_limit}
+                </p>
+                <p className="mt-1 text-[11px] text-roast-500">Saran menunggu: {analytics.pending_suggestions}</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="rounded-2xl border border-canvas-border bg-white p-5 space-y-2.5">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-roast-500">Distribusi Klaster</h2>
+                {Object.entries(analytics.by_cluster).map(([k, v]) => (
+                  <div key={k} className="flex items-center justify-between text-xs border-b border-canvas-border pb-1.5">
+                    <span className="font-mono text-roast-700">{k}</span>
+                    <span className="font-bold text-roast-900">{v}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="rounded-2xl border border-canvas-border bg-white p-5 space-y-2.5">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-roast-500">Sebaran Kecamatan</h2>
+                {Object.entries(analytics.by_district).map(([k, v]) => (
+                  <div key={k} className="flex items-center justify-between text-xs border-b border-canvas-border pb-1.5">
+                    <span className="text-roast-700">{k}</span>
+                    <span className="font-bold text-roast-900">{v}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="rounded-2xl border border-canvas-border bg-white p-5 space-y-2.5">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-roast-500">Event Web (30 Hari)</h2>
+                {Object.keys(analytics.events_last_30d).length === 0 ? (
+                  <p className="text-xs text-roast-500">Belum ada event tercatat.</p>
+                ) : (
+                  Object.entries(analytics.events_last_30d).map(([k, v]) => (
+                    <div key={k} className="flex items-center justify-between text-xs border-b border-canvas-border pb-1.5">
+                      <span className="font-mono text-roast-700">{k}</span>
+                      <span className="font-bold text-roast-900">{v}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: AUDIT QUEUE & GMAPS PARSER */}
+        {activeTab === 'queue' && (
+          <div className="space-y-6">
+            <section className="rounded-2xl border border-canvas-border bg-white p-5 space-y-3">
+              <h2 className="text-sm font-bold text-roast-900">Cek &amp; Urai Tautan Google Maps (Satu Pintu Flask)</h2>
+              <form onSubmit={handleParseGmaps} className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={gmapsInput}
+                  onChange={(e) => setGmapsInput(e.target.value)}
+                  placeholder="https://maps.app.goo.gl/... atau https://www.google.com/maps/place/..."
+                  className="flex-1 rounded-xl border border-canvas-border bg-canvas-surface px-3.5 py-2 text-xs text-roast-900 focus:border-crema-500 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={parsingGmaps}
+                  className="rounded-full bg-roast-900 px-5 py-2 text-xs font-semibold text-white hover:bg-crema-500 disabled:opacity-60"
+                >
+                  {parsingGmaps ? 'Mengurai...' : 'Urai Link'}
+                </button>
+              </form>
+              {parsedResult && (
+                <div className="rounded-xl border border-canvas-border bg-canvas-surface p-3.5 text-xs space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-roast-900">{parsedResult.candidate.name}</span>
+                    <span className={parsedResult.already_synced ? 'text-amber-700 font-semibold' : 'text-emerald-700 font-semibold'}>
+                      {parsedResult.already_synced ? 'Sudah ada di DB' : 'Kandidat baru'}
+                    </span>
+                  </div>
+                  <p className="text-roast-600">{parsedResult.candidate.address}</p>
+                  <p className="font-mono text-[11px] text-roast-500">
+                    {parsedResult.candidate.latitude}, {parsedResult.candidate.longitude} · place_id: {parsedResult.candidate.place_id || '-'}
+                  </p>
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-2xl border border-canvas-border bg-white p-5 space-y-3">
+              <h2 className="text-sm font-bold text-roast-900">
+                Saran Tempat dari Pengunjung ({queue.suggestions.length})
+              </h2>
+              {queue.suggestions.length === 0 ? (
+                <p className="text-xs text-roast-500">Tidak ada saran pending.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {queue.suggestions.map((sug) => (
+                    <div key={sug.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-canvas-border bg-canvas-surface p-3.5 text-xs">
+                      <div className="space-y-1 min-w-0">
+                        <a
+                          href={sug.maps_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-mono text-crema-600 hover:underline break-all"
+                        >
+                          <span>{sug.maps_url}</span>
+                          <ExternalLink className="h-3 w-3 shrink-0" />
+                        </a>
+                        {sug.note && <p className="text-roast-700">{sug.note}</p>}
+                        <p className="text-[11px] text-roast-400">
+                          Pengirim: {sug.submitter_name || 'Anonim'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await adminApi.updateSuggestionStatus(sug.id, 'reviewed');
+                            flash('Saran ditandai selesai.');
+                            loadAll();
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                        >
+                          <CheckCircle2 className="h-3 w-3" />
+                          <span>Selesai</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await adminApi.updateSuggestionStatus(sug.id, 'rejected');
+                            flash('Saran ditolak.');
+                            loadAll();
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full border border-rose-300 px-3 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+                        >
+                          <XCircle className="h-3 w-3" />
+                          <span>Tolak</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-2xl border border-canvas-border bg-white p-5 space-y-3">
+              <h2 className="text-sm font-bold text-roast-900">
+                Kafe Pending / Rejected ({queue.cafes.length})
+              </h2>
+              {queue.cafes.length === 0 ? (
+                <p className="text-xs text-roast-500">Semua kafe sudah diaudit.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {queue.cafes.map((c) => (
+                    <div key={c.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-canvas-border bg-canvas-surface p-3.5 text-xs">
+                      <div>
+                        <p className="font-bold text-roast-900">{c.name}</p>
+                        <p className="text-roast-600">{c.address}</p>
+                        <p className="text-[11px] font-mono text-roast-400">
+                          Status: {c.moderation_status} · Kelengkapan: {c.completeness_pct ?? 0}%
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await adminApi.moderateCafe(c.id, 'audited');
+                            flash(`'${c.name}' disetujui dan tayang publik.`);
+                            loadAll();
+                          }}
+                          className="rounded-full bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                        >
+                          Setujui
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await adminApi.moderateCafe(c.id, 'rejected');
+                            flash(`'${c.name}' ditolak.`);
+                            loadAll();
+                          }}
+                          className="rounded-full border border-rose-300 px-3 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+                        >
+                          Tolak
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* TAB 3: DIRECTORY & REVIEWS */}
+        {activeTab === 'directory' && (
+          <div className="space-y-6">
+            <section className="rounded-2xl border border-canvas-border bg-white p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h2 className="text-sm font-bold text-roast-900">Direktori Kafe ({filteredCafes.length})</h2>
+                <div className="flex items-center gap-2">
+                  <div className="relative">
+                    <Search className="h-3.5 w-3.5 text-roast-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={cafeSearch}
+                      onChange={(e) => setCafeSearch(e.target.value)}
+                      placeholder="Cari nama/alamat..."
+                      className="rounded-full border border-canvas-border bg-canvas-surface pl-8 pr-3 py-1.5 text-xs focus:border-crema-500 focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleExportCatalog}
+                    className="inline-flex items-center gap-1 rounded-full border border-canvas-border px-3 py-1.5 text-xs font-semibold text-roast-800 hover:border-crema-500"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Export JSON</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-canvas-border text-[11px] font-mono text-roast-500">
+                      <th className="py-2 pr-3">Nama</th>
+                      <th className="py-2 pr-3">Klaster</th>
+                      <th className="py-2 pr-3">Status</th>
+                      <th className="py-2 pr-3">Wi-Fi</th>
+                      <th className="py-2 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredCafes.map((c) => (
+                      <tr key={c.id} className="border-b border-canvas-border/60">
+                        <td className="py-2.5 pr-3">
+                          <div className="font-semibold text-roast-900">{c.name}</div>
+                          <div className="text-[11px] text-roast-500 truncate max-w-xs">{c.address}</div>
+                        </td>
+                        <td className="py-2.5 pr-3 font-mono text-[11px] text-roast-600">{c.cluster || '-'}</td>
+                        <td className="py-2.5 pr-3 font-mono text-[11px]">{c.moderation_status || (c.is_active ? 'audited' : 'pending')}</td>
+                        <td className="py-2.5 pr-3 font-mono">{c.amenities?.wifi_speed_mbps ?? 0} Mbps</td>
+                        <td className="py-2.5 text-right whitespace-nowrap space-x-1.5">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await adminApi.moderateCafe(c.id, 'pending');
+                              flash(`'${c.name}' dipindah ke antrean audit.`);
+                              loadAll();
+                            }}
+                            className="rounded-full border border-canvas-border px-2.5 py-1 text-[11px] hover:border-crema-500"
+                          >
+                            Audit Ulang
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!window.confirm(`Hapus permanen '${c.name}'?`)) return;
+                              await adminApi.deleteCafe(c.id);
+                              flash(`'${c.name}' dihapus.`);
+                              loadAll();
+                            }}
+                            className="inline-flex items-center rounded-full border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
+                            title="Hapus kafe"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-canvas-border bg-white p-5 space-y-3">
+              <h2 className="text-sm font-bold text-roast-900">Moderasi Ulasan Terbaru ({reviews.length})</h2>
+              {reviews.length === 0 ? (
+                <p className="text-xs text-roast-500">Belum ada ulasan.</p>
+              ) : (
+                <div className="space-y-2">
+                  {reviews.map((r) => (
+                    <div key={r.id} className="flex items-start justify-between gap-3 rounded-xl border border-canvas-border bg-canvas-surface p-3 text-xs">
+                      <div className="space-y-0.5">
+                        <p className="font-semibold text-roast-900">
+                          {r.reviewer_name || 'Pengunjung'} · <span className="font-mono text-amber-700">★ {r.rating}/5</span> · Kafe #{r.cafe_id}
+                        </p>
+                        <p className="text-roast-700">{r.comment}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await adminApi.deleteReview(r.id);
+                          flash('Ulasan dihapus.');
+                          loadAll();
+                        }}
+                        className="rounded-full border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 shrink-0"
+                        title="Hapus ulasan"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* TAB 4: WEB CONTROLS & HEALTH */}
+        {activeTab === 'settings' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <form onSubmit={handleSaveSettings} className="rounded-2xl border border-canvas-border bg-white p-5 space-y-4">
+              <h2 className="text-sm font-bold text-roast-900">Kontrol Web (Runtime)</h2>
+
+              <label className="flex items-center justify-between gap-3 text-xs">
+                <span className="font-medium text-roast-800">Izinkan pengunjung kirim ulasan</span>
+                <input
+                  type="checkbox"
+                  checked={publicReviewsEnabled}
+                  onChange={(e) => setPublicReviewsEnabled(e.target.checked)}
+                  className="h-4 w-4 accent-crema-500"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 text-xs">
+                <span className="font-medium text-roast-800">Aktifkan scan area Overpass di peta</span>
+                <input
+                  type="checkbox"
+                  checked={publicMapScanEnabled}
+                  onChange={(e) => setPublicMapScanEnabled(e.target.checked)}
+                  className="h-4 w-4 accent-crema-500"
+                />
+              </label>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-roast-800 block">Engine peta default</label>
+                <select
+                  value={defaultMapEngine}
+                  onChange={(e) => setDefaultMapEngine(e.target.value as 'leaflet' | 'google')}
+                  className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2 text-xs"
+                >
+                  <option value="leaflet">Leaflet / OpenStreetMap</option>
+                  <option value="google">Google Maps JS API</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-roast-800 block">Banner maintenance (opsional)</label>
+                <input
+                  type="text"
+                  value={maintenanceBanner}
+                  onChange={(e) => setMaintenanceBanner(e.target.value)}
+                  placeholder="Kosongkan jika normal"
+                  className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-roast-800 block">Pengumuman singkat di atas hero</label>
+                <input
+                  type="text"
+                  value={heroAnnouncement}
+                  onChange={(e) => setHeroAnnouncement(e.target.value)}
+                  placeholder="Mis. Batch kurasi 20 kafe area UNS & Laweyan"
+                  className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2 text-xs"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingSettings}
+                className="rounded-full bg-roast-900 px-5 py-2 text-xs font-semibold text-white hover:bg-crema-500 disabled:opacity-60"
+              >
+                {savingSettings ? 'Menyimpan...' : 'Simpan Pengaturan'}
+              </button>
+            </form>
+
+            <div className="space-y-6">
+              {health && (
+                <section className="rounded-2xl border border-canvas-border bg-white p-5 space-y-2.5 text-xs">
+                  <div className="flex items-center gap-2 font-bold text-roast-900">
+                    <Activity className="h-4 w-4 text-crema-500" />
+                    <span>Kesehatan Server &amp; Keamanan</span>
+                  </div>
+                  <div className="flex justify-between border-b border-canvas-border pb-1.5">
+                    <span>Database Supabase</span>
+                    <span className="font-mono">{health.database_ok ? `OK (${health.db_latency_ms} ms)` : 'Error'}</span>
+                  </div>
+                  <div className="flex justify-between border-b border-canvas-border pb-1.5">
+                    <span>REQUIRE_WRITE_AUTH</span>
+                    <span className="font-mono">{String(health.require_write_auth)}</span>
+                  </div>
+                  <div className="flex justify-between border-b border-canvas-border pb-1.5">
+                    <span>ALLOW_LEGACY_PIN</span>
+                    <span className="font-mono">{String(health.allow_legacy_pin)}</span>
+                  </div>
+                  <div className="pt-1 text-[11px] font-mono text-roast-500">
+                    Migrasi 002:{' '}
+                    {Object.entries(health.migration_002_tables)
+                      .map(([k, ok]) => `${k}=${ok ? 'ok' : 'belum'}`)
+                      .join(', ')}
+                  </div>
+                </section>
+              )}
+
+              <section className="rounded-2xl border border-canvas-border bg-white p-5 space-y-2">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-roast-500">Log Aktivitas Admin</h2>
+                {auditLogs.length === 0 ? (
+                  <p className="text-xs text-roast-500">Belum ada log aktivitas.</p>
+                ) : (
+                  <div className="space-y-1.5 max-h-60 overflow-y-auto text-[11px]">
+                    {auditLogs.map((log) => (
+                      <div key={log.id} className="border-b border-canvas-border/70 pb-1.5">
+                        <span className="font-mono text-roast-400">{log.action}</span>{' '}
+                        <span className="text-roast-800">{log.summary || `${log.entity_type} #${log.entity_id}`}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
