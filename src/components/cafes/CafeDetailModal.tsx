@@ -93,20 +93,24 @@ export default function CafeDetailModal({
   const noiseLevel = normalizeNoiseLevel(amenities?.noise_level);
   const crowdNormalized = normalizeCrowdDensity(currentCafe.crowd_density);
 
+  const shareUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}/cafe/${encodeURIComponent(
+    currentCafe.slug || String(currentCafe.id)
+  )}`;
+
   const handleShare = () => {
     if (navigator.share) {
       navigator
         .share({
           title: currentCafe.name,
-          text: `Cek ${currentCafe.name} di cafepulse. - Wi-Fi ${
+          text: `Cek ${currentCafe.name} di cafepulse. — Wi-Fi ${
             amenities?.wifi_speed_mbps || 0
           } Mbps.`,
-          url: window.location.href,
+          url: shareUrl,
         })
         .catch(() => {});
     } else {
-      navigator.clipboard.writeText(window.location.href);
-      alert('Tautan berhasil disalin ke papan klip.');
+      navigator.clipboard.writeText(shareUrl);
+      alert('Tautan kafe berhasil disalin.');
     }
   };
 
@@ -167,17 +171,19 @@ export default function CafeDetailModal({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onEdit(currentCafe);
-              }}
-              className="flex items-center gap-1.5 rounded-full border border-canvas-border bg-white px-3 py-1.5 text-xs font-semibold text-roast-900 transition-colors hover:border-canvas-border-hover hover:bg-canvas-bg"
-            >
-              <Edit2 className="h-3 w-3" />
-              <span>Edit Data</span>
-            </button>
+            {isCurator && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onEdit(currentCafe);
+                }}
+                className="flex items-center gap-1.5 rounded-full border border-canvas-border bg-white px-3 py-1.5 text-xs font-semibold text-roast-900 transition-colors hover:border-canvas-border-hover hover:bg-canvas-bg"
+              >
+                <Edit2 className="h-3 w-3" />
+                <span>Edit Data</span>
+              </button>
+            )}
 
             {isCurator && (
               <button

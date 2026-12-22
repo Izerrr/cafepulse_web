@@ -31,6 +31,7 @@ interface CafeCardProps {
   onReview?: (cafe: Cafe) => void;
   isBookmarked?: boolean;
   onToggleBookmark?: (cafeId: number) => void;
+  isCurator?: boolean;
 }
 
 export default function CafeCard({
@@ -40,6 +41,7 @@ export default function CafeCard({
   onReview,
   isBookmarked = false,
   onToggleBookmark,
+  isCurator = false,
 }: CafeCardProps) {
   const { amenities } = cafe;
 
@@ -258,14 +260,16 @@ export default function CafeCard({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={() => onEdit(cafe)}
-          title="Edit data fasilitas (Kurator)"
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-canvas-border text-roast-400 transition-colors hover:border-canvas-border-hover hover:text-roast-900 shrink-0"
-        >
-          <Edit2 className="h-3.5 w-3.5" />
-        </button>
+        {isCurator && (
+          <button
+            type="button"
+            onClick={() => onEdit(cafe)}
+            title="Edit data fasilitas (Admin)"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-canvas-border text-roast-400 transition-colors hover:border-canvas-border-hover hover:text-roast-900 shrink-0"
+          >
+            <Edit2 className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
     </article>
   );

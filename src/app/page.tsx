@@ -546,6 +546,7 @@ export default function HomePage() {
                           onReview={(c) => setReviewingCafe(c)}
                           isBookmarked={isBookmarked(cafe.id)}
                           onToggleBookmark={toggleBookmark}
+                          isCurator={isCurator}
                         />
                       ))}
                     </div>

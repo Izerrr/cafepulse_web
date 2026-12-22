@@ -51,6 +51,7 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({ cafe, onClose })
       if (cafe) {
         queryClient.invalidateQueries({ queryKey: ['cafes'] });
         queryClient.invalidateQueries({ queryKey: ['cafe-detail', cafe.id] });
+        queryClient.invalidateQueries({ queryKey: ['recent-reviews-hero'] });
       }
       onClose();
     },

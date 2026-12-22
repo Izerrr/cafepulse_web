@@ -46,10 +46,24 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
   const googleMapRef = useRef<google.maps.Map | null>(null);
   const googleMarkersRef = useRef<google.maps.Marker[]>([]);
 
-  // References for Leaflet Google Maps Tiles Mode
+  // References for Leaflet Mode
   const leafletMapRef = useRef<L.Map | null>(null);
   const leafletLayerRef = useRef<L.LayerGroup | null>(null);
   const clickedMarkerRef = useRef<L.Marker | null>(null);
+  const hasAutoOpenedRef = useRef(false);
+
+  // Stable callback refs so map init/markers never rebuild on parent re-renders
+  const isCuratorRef = useRef(isCurator);
+  const onSelectCafeRef = useRef(onSelectCafe);
+  const onReviewCafeRef = useRef(onReviewCafe);
+  const handleTriggerAuditRef = useRef<(cand: MapsPlaceCandidate) => void>(() => {});
+  const handleTriggerQuickSyncRef = useRef<(cand: MapsPlaceCandidate) => void>(() => {});
+
+  useEffect(() => {
+    isCuratorRef.current = isCurator;
+    onSelectCafeRef.current = onSelectCafe;
+    onReviewCafeRef.current = onReviewCafe;
+  }, [isCurator, onSelectCafe, onReviewCafe]);
 
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() || "";
   const [mapEngine, setMapEngine] = useState<"google" | "leaflet">(apiKey ? "google" : "leaflet");
@@ -292,13 +306,18 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
   const handleTriggerQuickSync = useCallback(
     (candidate: MapsPlaceCandidate) => {
       if (!isCurator && onRequestCuratorAccess) {
-        onRequestCuratorAccess(`Verifikasi PIN Staff Kafe atau Kurator diperlukan untuk melakukan Quick Sync "${candidate.name}" ke database.`);
+        onRequestCuratorAccess(`Akses admin diperlukan untuk melakukan Quick Sync "${candidate.name}" ke database.`);
         return;
       }
       syncSingleMutation.mutate(candidate);
     },
     [isCurator, onRequestCuratorAccess, syncSingleMutation],
   );
+
+  useEffect(() => {
+    handleTriggerAuditRef.current = handleTriggerAudit;
+    handleTriggerQuickSyncRef.current = handleTriggerQuickSync;
+  }, [handleTriggerAudit, handleTriggerQuickSync]);
 
   // Mutation to batch-sync top unsynced Solo cafes into API
   const syncBatchMutation = useMutation({
@@ -364,19 +383,20 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
       scrollWheelZoom: true,
     });
 
-    // 100% Genuine Google Maps Roadmap Tiles
-    L.tileLayer("https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", {
+    // Legal, fast CartoDB Voyager basemap (OpenStreetMap data)
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
       maxZoom: 20,
-      subdomains: ["mt0", "mt1", "mt2", "mt3"],
-      attribution: "&copy; Google Maps Data &bull; Surakarta &bull; CafePulse Solo",
+      subdomains: "abcd",
+      attribution: "&copy; OpenStreetMap &bull; &copy; CARTO &bull; CafePulse Solo",
     }).addTo(map);
 
     const layerGroup = L.layerGroup().addTo(map);
     leafletMapRef.current = map;
     leafletLayerRef.current = layerGroup;
 
-    // Direct click anywhere on the Google Maps canvas to drop a pointer and detect a cafe/warkop/resto!
+    // Allow drop-pin reverse geocoding strictly for authenticated admins
     map.on("click", async (e: L.LeafletMouseEvent) => {
+      if (!isCuratorRef.current) return;
       const { lat, lng } = e.latlng;
       const geo = await api.reverseGeocode(lat, lng);
 
@@ -467,24 +487,26 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
         .openPopup();
 
       dropMarker.on("popupopen", () => {
-        setTimeout(() => {
-          const container = document.getElementById(`popup-drop-${candidate.id}`);
-          if (container) {
-            const auditBtn = container.querySelector(".btn-audit-drop");
-            auditBtn?.addEventListener("click", (ev) => {
+        const container = document.getElementById(`popup-drop-${candidate.id}`);
+        if (container) {
+          const auditBtn = container.querySelector(".btn-audit-drop") as HTMLButtonElement | null;
+          if (auditBtn) {
+            auditBtn.onclick = (ev) => {
               ev.stopPropagation();
-              handleTriggerAudit(candidate);
-            });
-            const syncBtn = container.querySelector(".btn-sync-drop");
-            syncBtn?.addEventListener("click", (ev) => {
-              ev.stopPropagation();
-              handleTriggerQuickSync(candidate);
-            });
+              handleTriggerAuditRef.current(candidate);
+            };
           }
-        }, 50);
+          const syncBtn = container.querySelector(".btn-sync-drop") as HTMLButtonElement | null;
+          if (syncBtn) {
+            syncBtn.onclick = (ev) => {
+              ev.stopPropagation();
+              handleTriggerQuickSyncRef.current(candidate);
+            };
+          }
+        }
       });
     });
-  }, [handleTriggerAudit, handleTriggerQuickSync]);
+  }, []);
 
   // Initialize Map: Try Google Maps JS API if API key provided, otherwise Google Maps Tiles mode
   useEffect(() => {
@@ -606,7 +628,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
         const crowdText = normalizedDensity === "LOW" ? "Sepi" : normalizedDensity === "MODERATE" ? "Sedang" : "Ramai";
         const popupRatingText = typeof cafe.rating === "number" ? `★ ${cafe.rating.toFixed(1)}` : "Baru";
 
-        const gmapsDirUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+        const gmapsDirUrl = getGoogleMapsPlaceUrl(cafe);
 
         const icon = L.divIcon({
           className: "cafepulse-db-pin",
@@ -639,48 +661,64 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
 
         const marker = L.marker([lat, lng], { icon });
 
-        // Direct interactive popup attached to pointer
-        const popupHtml = `
-          <div id="popup-cafe-${cafe.id}" style="font-family: inherit; min-width: 220px; max-width: 265px;">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding-right: 26px;">
-              <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #2A7B52; background: rgba(42,123,82,0.12); padding: 2px 8px; border-radius: 99px;">
-                ✓ Di Database
-              </span>
-              <span style="font-size: 11px; font-weight: 700; color: #D97706;">
-                ${popupRatingText}
-              </span>
-            </div>
-            <h4 style="font-size: 14px; font-weight: 800; color: #1E1714; margin: 0 0 4px 0; line-height: 1.25;">
-              ${cafe.name}
-            </h4>
-            <p style="font-size: 11px; color: #68554B; margin: 0 0 8px 0; line-height: 1.35;">
-              ${cafe.address}
-            </p>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; font-size: 10px; font-family: monospace;">
-              <div style="background: #FBF9F5; border: 1px solid rgba(45,30,20,0.08); padding: 4px 6px; border-radius: 8px; text-align: center;">
-                <span style="color: #7E6A5E; display: block; font-size: 9px;">WI-FI</span>
-                <b style="color: #0284C7; font-size: 11px;">${wifiSpeed} Mbps</b>
-              </div>
-              <div style="background: #FBF9F5; border: 1px solid rgba(45,30,20,0.08); padding: 4px 6px; border-radius: 8px; text-align: center;">
-                <span style="color: #7E6A5E; display: block; font-size: 9px;">SUASANA</span>
-                <b style="color: ${badgeColor}; font-size: 11px;">${crowdText}</b>
-              </div>
-            </div>
-            <div style="display: flex; gap: 6px; margin-bottom: 6px;">
-              <button class="btn-review-cafe" style="flex: 1.2; background: #C86237; color: #FFFDF9; border: none; padding: 7px 10px; border-radius: 99px; font-size: 11px; font-weight: 700; cursor: pointer; transition: background 0.2s;">
-                ⭐ Ulas &amp; Tes Wi-Fi
-              </button>
-              <button class="btn-detail-cafe" style="flex: 1; background: #1E1714; color: #FFFDF9; border: none; padding: 7px 10px; border-radius: 99px; font-size: 11px; font-weight: 700; cursor: pointer;">
-                Detail
-              </button>
-            </div>
-            <a href="${gmapsDirUrl}" target="_blank" rel="noopener noreferrer" style="display: flex; align-items: center; justify-content: center; gap: 4px; padding: 5px; border-radius: 99px; border: 1px solid rgba(45,30,20,0.12); color: #251D18; font-size: 10px; font-weight: 700; text-decoration: none; background: #F5EFEB;">
-              <span>🗺️ Rute Google Maps</span>
-            </a>
+        // Build popup DOM directly so click handlers bind immediately without setTimeout races
+        const popupEl = document.createElement("div");
+        popupEl.id = `popup-cafe-${cafe.id}`;
+        popupEl.style.cssText = "font-family: inherit; min-width: 220px; max-width: 265px;";
+        popupEl.innerHTML = `
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding-right: 26px;">
+            <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #2A7B52; background: rgba(42,123,82,0.12); padding: 2px 8px; border-radius: 99px;">
+              ✓ Di Database
+            </span>
+            <span style="font-size: 11px; font-weight: 700; color: #D97706;">
+              ${popupRatingText}
+            </span>
           </div>
+          <h4 style="font-size: 14px; font-weight: 800; color: #1E1714; margin: 0 0 4px 0; line-height: 1.25;">
+            ${cafe.name}
+          </h4>
+          <p style="font-size: 11px; color: #68554B; margin: 0 0 8px 0; line-height: 1.35;">
+            ${cafe.address}
+          </p>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; font-size: 10px; font-family: monospace;">
+            <div style="background: #FBF9F5; border: 1px solid rgba(45,30,20,0.08); padding: 4px 6px; border-radius: 8px; text-align: center;">
+              <span style="color: #7E6A5E; display: block; font-size: 9px;">WI-FI</span>
+              <b style="color: #0284C7; font-size: 11px;">${wifiSpeed} Mbps</b>
+            </div>
+            <div style="background: #FBF9F5; border: 1px solid rgba(45,30,20,0.08); padding: 4px 6px; border-radius: 8px; text-align: center;">
+              <span style="color: #7E6A5E; display: block; font-size: 9px;">SUASANA</span>
+              <b style="color: ${badgeColor}; font-size: 11px;">${crowdText}</b>
+            </div>
+          </div>
+          <div style="display: flex; gap: 6px; margin-bottom: 6px;">
+            <button type="button" class="btn-review-cafe" style="flex: 1.2; background: #C86237; color: #FFFDF9; border: none; padding: 7px 10px; border-radius: 99px; font-size: 11px; font-weight: 700; cursor: pointer;">
+              ⭐ Ulas &amp; Tes Wi-Fi
+            </button>
+            <button type="button" class="btn-detail-cafe" style="flex: 1; background: #1E1714; color: #FFFDF9; border: none; padding: 7px 10px; border-radius: 99px; font-size: 11px; font-weight: 700; cursor: pointer;">
+              Detail
+            </button>
+          </div>
+          <a href="${gmapsDirUrl}" target="_blank" rel="noopener noreferrer" style="display: flex; align-items: center; justify-content: center; gap: 4px; padding: 5px; border-radius: 99px; border: 1px solid rgba(45,30,20,0.12); color: #251D18; font-size: 10px; font-weight: 700; text-decoration: none; background: #F5EFEB;">
+            <span>🗺️ Rute Google Maps</span>
+          </a>
         `;
 
-        marker.bindPopup(popupHtml, {
+        const reviewBtn = popupEl.querySelector(".btn-review-cafe") as HTMLButtonElement | null;
+        if (reviewBtn) {
+          L.DomEvent.on(reviewBtn, "click", (ev) => {
+            L.DomEvent.stop(ev);
+            onReviewCafeRef.current(cafe);
+          });
+        }
+        const detailBtn = popupEl.querySelector(".btn-detail-cafe") as HTMLButtonElement | null;
+        if (detailBtn) {
+          L.DomEvent.on(detailBtn, "click", (ev) => {
+            L.DomEvent.stop(ev);
+            onSelectCafeRef.current(cafe);
+          });
+        }
+
+        marker.bindPopup(popupEl, {
           maxWidth: 290,
           className: "cafepulse-custom-popup",
           offset: [0, -10],
@@ -689,36 +727,22 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
         marker.on("popupopen", () => {
           setSelectedCandidate(null);
           setSelectedCafe(cafe);
-          setTimeout(() => {
-            const container = document.getElementById(`popup-cafe-${cafe.id}`);
-            if (container) {
-              const reviewBtn = container.querySelector(".btn-review-cafe");
-              reviewBtn?.addEventListener("click", (e) => {
-                e.stopPropagation();
-                onReviewCafe(cafe);
-              });
-              const detailBtn = container.querySelector(".btn-detail-cafe");
-              detailBtn?.addEventListener("click", (e) => {
-                e.stopPropagation();
-                onSelectCafe(cafe);
-              });
-            }
-          }, 50);
         });
 
         marker.on("click", () => {
           setSelectedCandidate(null);
           setSelectedCafe(cafe);
-          map.flyTo([lat, lng], 16, { duration: 0.6 });
+          map.panTo([lat, lng], { animate: true, duration: 0.35 });
         });
 
         marker.addTo(layerGroup);
 
-        // Auto-open first cafe popup on map load so the pointer card is immediately visible!
-        if (index === 0 && !selectedCandidate) {
+        // Auto-open first cafe popup ONCE on initial map load
+        if (index === 0 && !hasAutoOpenedRef.current) {
+          hasAutoOpenedRef.current = true;
           setTimeout(() => {
             marker.openPopup();
-          }, 300);
+          }, 250);
         }
       });
     }
@@ -828,7 +852,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
 
       marker.addTo(layerGroup);
     });
-  }, [mapEngine, cafes, unsyncedCandidates, showOnlyUnsynced, onReviewCafe, onSelectCafe, handleTriggerAudit, handleTriggerQuickSync]);
+  }, [mapEngine, cafes, unsyncedCandidates, showOnlyUnsynced]);
 
   // Update Markers for Native Google Maps Engine (if API Key provided)
   useEffect(() => {
@@ -1057,19 +1081,25 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
 
       {/* Main Map + Inspector Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Map Canvas */}
-        <div className="lg:col-span-8 relative rounded-3xl overflow-hidden border border-canvas-border shadow-md bg-canvas-elevated min-h-115">
-          <div ref={mapContainerRef} className="w-full h-115 sm:h-130 z-10" />
+        {/* Map Canvas (isolated stacking context so Leaflet panes never cover modals/navbar) */}
+        <div className="lg:col-span-8 isolate relative z-0 rounded-3xl overflow-hidden border border-canvas-border shadow-md bg-canvas-elevated min-h-115">
+          <div ref={mapContainerRef} className="w-full h-115 sm:h-130 z-0" />
 
-          {/* Floating Map Legend & Interactive Tip */}
-          <div className="absolute bottom-4 left-4 z-20 p-3 rounded-2xl bg-canvas-surface/95 backdrop-blur-md border border-canvas-border shadow-lg flex flex-wrap items-center gap-3 text-[11px] font-mono">
+          {/* Floating Map Legend */}
+          <div className="absolute bottom-4 left-4 z-10 p-3 rounded-2xl bg-canvas-surface/95 backdrop-blur-md border border-canvas-border shadow-lg flex flex-wrap items-center gap-3 text-[11px] font-mono">
             <span className="flex items-center gap-1.5 text-roast-900 font-bold">
               <span className="w-2.5 h-2.5 rounded-full bg-roast-900 inline-block" /> Di Database
             </span>
-            <span className="flex items-center gap-1.5 text-rose-600 font-bold">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" /> Kandidat Maps (+Sync)
-            </span>
-            <span className="text-roast-500 text-[10px] hidden sm:inline border-l border-canvas-border pl-2">💡 Klik ikon kafe/warkop di peta untuk mengaudit ke database</span>
+            {isCurator && (
+              <>
+                <span className="flex items-center gap-1.5 text-rose-600 font-bold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" /> Kandidat Maps (+Sync)
+                </span>
+                <span className="text-roast-500 text-[10px] hidden sm:inline border-l border-canvas-border pl-2">
+                  Klik titik di peta untuk audit
+                </span>
+              </>
+            )}
           </div>
         </div>
 
@@ -1157,7 +1187,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                   </button>
 
                   <a
-                    href={`https://www.google.com/maps/dir/?api=1&destination=${selectedCafe.latitude},${selectedCafe.longitude}`}
+                    href={getGoogleMapsPlaceUrl(selectedCafe)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="py-2.5 px-3 rounded-full border border-canvas-border hover:border-roast-900 text-roast-800 font-mono text-[11px] font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-1 bg-canvas-bg"
