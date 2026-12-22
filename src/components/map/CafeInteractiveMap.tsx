@@ -641,8 +641,8 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
 
         // Direct interactive popup attached to pointer
         const popupHtml = `
-          <div id="popup-cafe-${cafe.id}" style="font-family: inherit; min-width: 230px; max-width: 270px;">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
+          <div id="popup-cafe-${cafe.id}" style="font-family: inherit; min-width: 220px; max-width: 265px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding-right: 26px;">
               <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #2A7B52; background: rgba(42,123,82,0.12); padding: 2px 8px; border-radius: 99px;">
                 ✓ Di Database
               </span>
@@ -828,7 +828,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
 
       marker.addTo(layerGroup);
     });
-  }, [mapEngine, cafes, unsyncedCandidates, selectedCafe, selectedCandidate, showOnlyUnsynced, onReviewCafe, onSelectCafe, handleTriggerAudit, handleTriggerQuickSync]);
+  }, [mapEngine, cafes, unsyncedCandidates, showOnlyUnsynced, onReviewCafe, onSelectCafe, handleTriggerAudit, handleTriggerQuickSync]);
 
   // Update Markers for Native Google Maps Engine (if API Key provided)
   useEffect(() => {

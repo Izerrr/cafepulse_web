@@ -10,64 +10,43 @@ interface CursorConfig {
   textColor?: string;
   path: [number, number][];
   initialPos: { top: string; left?: string; right?: string };
-  cafeStops: string[];
 }
 
 const CURSORS: CursorConfig[] = [
   {
     id: 'penikmat-kopi',
-    label: 'Penikmat Kopi',
+    label: 'Kerja',
     color: '#C86237',
     initialPos: { top: '64%', left: '24%' },
     path: [
-      [0, 0], [130, -160], [-80, -230], [160, -80], [-100, 30], [45, 35], [0, 0]
-    ],
-    cafeStops: [
-      'Tanaku Kopi · Manahan',
-      'Cold \'N Brew · Slamet Riyadi',
-      'Kopi Nako · Banjarsari',
+      [0, 0], [130, -160], [-80, -230], [160, -80], [-100, 30], [45, 35], [0, 0],
     ],
   },
   {
     id: 'teman-ngobrol',
-    label: 'Teman Ngobrol',
+    label: 'Diskusi',
     color: '#D97706',
     initialPos: { top: '34%', right: '14%' },
     path: [
-      [0, 0], [-140, -100], [-210, 40], [-70, 140], [60, 170], [120, 40], [0, 0]
-    ],
-    cafeStops: [
-      'Ruang Temu · Laweyan',
-      'Kolektif Space · Keprabon',
-      'Bhumi Kopi · Kotabarat',
+      [0, 0], [-140, -100], [-210, 40], [-70, 140], [60, 170], [120, 40], [0, 0],
     ],
   },
   {
     id: 'mahasiswa-nugas',
-    label: 'Mahasiswa Nugas',
+    label: 'Nugas',
     color: '#0284C7',
     initialPos: { top: '22%', left: '46%' },
     path: [
-      [0, 0], [130, 90], [200, -50], [90, -150], [-60, -170], [-150, -60], [0, 0]
-    ],
-    cafeStops: [
-      'Kopi Susu UNS · Jebres (85 Mbps)',
-      'Arah Kopi · Kentingan (Colokan Banyak)',
-      'Sekutu Kopi · Slamet Riyadi',
+      [0, 0], [130, 90], [200, -50], [90, -150], [-60, -170], [-150, -60], [0, 0],
     ],
   },
   {
     id: 'pencari-ketenangan',
-    label: 'Pencari Ketenangan',
+    label: 'Fokus',
     color: '#10B981',
     initialPos: { top: '48%', left: '12%' },
     path: [
-      [0, 0], [180, -70], [230, 60], [120, 160], [-35, 120], [-90, 35], [0, 0]
-    ],
-    cafeStops: [
-      'Sudut Teduh · Mangkunegaran',
-      'Loske Coffee · Pasar Gede',
-      'Kana Kopi · Manahan (Tenang)',
+      [0, 0], [180, -70], [230, 60], [120, 160], [-35, 120], [-90, 35], [0, 0],
     ],
   },
 ];
@@ -80,22 +59,22 @@ export default function AnimatedCursors({ cafes = [] }: AnimatedCursorsProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [stepIndex, setStepIndex] = useState(0);
 
-  // Cycle the displayed cafe stop every 3.5 seconds
   useEffect(() => {
+    if (cafes.length === 0) return;
     const interval = setInterval(() => {
       setStepIndex((prev) => prev + 1);
     }, 3500);
     return () => clearInterval(interval);
-  }, []);
+  }, [cafes.length]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || cafes.length === 0) return;
     const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
     if (!canHover) return;
 
     let animFrame: number;
     let startTime: number | null = null;
-    const duration = 18000; // 18s smooth radar loop
+    const duration = 18000;
 
     const step = (timestamp: number) => {
       if (!startTime) startTime = timestamp;
@@ -134,22 +113,16 @@ export default function AnimatedCursors({ cafes = [] }: AnimatedCursorsProps) {
     return () => {
       cancelAnimationFrame(animFrame);
     };
-  }, []);
+  }, [cafes.length]);
 
-  // Merge API cafe names into the stops if available
-  const getActiveStop = (cursor: CursorConfig, idx: number) => {
-    const dynamicStops =
-      cafes.length > 0
-        ? [
-            ...cafes.map(
-              (cf) =>
-                `${cf.name} · ${cf.amenities?.wifi_speed_mbps || 60} Mbps`
-            ),
-            ...cursor.cafeStops,
-          ]
-        : cursor.cafeStops;
-    return dynamicStops[(stepIndex + idx) % dynamicStops.length];
-  };
+  if (cafes.length === 0) return null;
+
+  const activeStops = cafes.map((cf) => {
+    const speed = cf.amenities?.wifi_speed_mbps;
+    return speed ? `${cf.name} · ${speed} Mbps` : cf.name;
+  });
+
+  const visibleCursors = CURSORS.slice(0, Math.min(CURSORS.length, Math.max(1, cafes.length)));
 
   return (
     <div
@@ -157,8 +130,8 @@ export default function AnimatedCursors({ cafes = [] }: AnimatedCursorsProps) {
       className="hidden md:block pointer-events-none absolute inset-0 z-20 overflow-hidden"
       aria-hidden="true"
     >
-      {CURSORS.map((c, idx) => {
-        const currentCafeLabel = getActiveStop(c, idx);
+      {visibleCursors.map((c, idx) => {
+        const currentCafeLabel = activeStops[(stepIndex + idx) % activeStops.length];
         return (
           <div
             key={c.id}
@@ -173,7 +146,6 @@ export default function AnimatedCursors({ cafes = [] }: AnimatedCursorsProps) {
             }}
             className="flex flex-col items-start select-none"
           >
-            {/* Authentic Figma-style SVG Pointer */}
             <svg
               width="17"
               height="18"
@@ -192,7 +164,6 @@ export default function AnimatedCursors({ cafes = [] }: AnimatedCursorsProps) {
               />
             </svg>
 
-            {/* Role Badge + Cycling Cafe Discovery Tag */}
             <div className="mt-0.5 ml-2.5 flex flex-col items-start gap-1">
               <span
                 style={{
@@ -204,7 +175,7 @@ export default function AnimatedCursors({ cafes = [] }: AnimatedCursorsProps) {
                 {c.label}
               </span>
 
-              <span className="inline-flex items-center gap-1 rounded-full border border-canvas-border bg-white/95 px-2.5 py-0.5 font-mono text-[10px] font-medium text-roast-800 shadow-xs backdrop-blur-xs transition-all duration-300">
+              <span className="inline-flex items-center gap-1 rounded-full border border-canvas-border bg-white/95 px-2.5 py-0.5 font-mono text-[10px] font-medium text-roast-800 shadow-xs backdrop-blur-xs">
                 <span
                   className="h-1.5 w-1.5 rounded-full animate-pulse"
                   style={{ backgroundColor: c.color }}

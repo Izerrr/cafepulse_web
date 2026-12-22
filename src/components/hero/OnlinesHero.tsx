@@ -95,11 +95,11 @@ export default function OnlinesHero({
             <span className="text-xs font-bold text-roast-900">Ruang &amp; Kopi</span>
           </div>
           <p className="text-[11px] leading-relaxed text-roast-700">
-            Kopi seduh segar, semilir angin sepoi, dan playlist lagu yang menenangkan hati.
+            Data lapangan dari kafe &amp; warkop di Solo. Cek Wi-Fi dan colokan sebelum berangkat.
           </p>
           <div className="flex items-center gap-1 text-[10px] font-mono text-roast-400 border-t border-canvas-border pt-1.5">
             <Heart className="h-3 w-3 fill-rose-500 text-rose-500" />
-            <span>Favorit warga Solo</span>
+            <span>{totalCafes} tempat terdata</span>
           </div>
         </motion.div>
 
@@ -121,7 +121,7 @@ export default function OnlinesHero({
           }}
           className="hidden lg:flex absolute bottom-24 right-8 lg:right-16 z-10"
         >
-          <TypingCodeBlock />
+          <TypingCodeBlock cafes={cafes} />
         </motion.div>
 
         {/* Figma Comment Bubble 1 (Top Right: Real Latest Review from Backend) */}
@@ -300,11 +300,10 @@ export default function OnlinesHero({
           </motion.div>
         </div>
 
-        {/* Human, Welcoming Copywriting for the General Public */}
+        {/* Direct, natural copywriting */}
         <div className="mt-8 max-w-2xl text-center z-10">
           <p className="text-sm sm:text-base font-normal leading-relaxed text-roast-700">
-            Temukan sudut singgah ternyamanmu di Surakarta.
-            Dari tempat ngobrol santai bersama sahabat, sudut teduh untuk membaca, hingga ruang tenang untuk menuntaskan skripsi dan pekerjaan.
+            Cari kafe, warkop, dan ruang kerja di Solo. Cek Wi-Fi, colokan, dan jam buka sebelum jalan.
           </p>
 
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -313,7 +312,7 @@ export default function OnlinesHero({
               className="inline-flex items-center gap-2 rounded-full bg-roast-900 px-6 py-2.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-crema-500 active:scale-95"
             >
               <Compass className="h-3.5 w-3.5 text-crema-300" />
-              <span>Jelajahi Daftar Kafe</span>
+              <span>Lihat Peta &amp; Daftar</span>
               <ArrowDown className="h-3.5 w-3.5" />
             </button>
 
@@ -323,16 +322,16 @@ export default function OnlinesHero({
                 className="inline-flex items-center gap-2 rounded-full border border-crema-500/40 bg-crema-50 px-5 py-2.5 text-xs font-semibold text-crema-600 transition-all hover:bg-crema-100 active:scale-95"
               >
                 <Map className="h-3.5 w-3.5 text-crema-500" />
-                <span>Buka Peta Interaktif Solo</span>
+                <span>Peta Solo</span>
               </button>
             )}
           </div>
 
           <div className="mt-4 flex items-center justify-center gap-2 text-[11px] font-mono text-roast-400">
             <Sparkles className="h-3 w-3 text-crema-500" />
-            <span>Radar Peta Kafe Surakarta</span>
+            <span>Surakarta</span>
             <span>&middot;</span>
-            <span>{totalCafes} lokasi siap dikunjungi &amp; diulas</span>
+            <span>{totalCafes} tempat tercatat</span>
           </div>
         </div>
 
