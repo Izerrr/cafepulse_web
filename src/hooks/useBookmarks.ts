@@ -1,6 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import { Cafe } from '@/types/cafe';
 
 const STORAGE_KEY = 'cafepulse_favorite_ids';
 
@@ -50,10 +51,39 @@ export function useBookmarks() {
 
   const isBookmarked = (id: number) => bookmarkedIds.includes(id);
 
+  const buildBookmarksJson = (cafes?: Cafe[]) => {
+    const matched = cafes
+      ? cafes
+          .filter((cafe) => bookmarkedIds.includes(cafe.id))
+          .map((cafe) => ({
+            id: cafe.id,
+            name: cafe.name,
+            address: cafe.address,
+            category: cafe.category || null,
+            latitude: cafe.latitude,
+            longitude: cafe.longitude,
+            google_maps_url: cafe.google_maps_url || null,
+          }))
+      : [];
+
+    return JSON.stringify(
+      {
+        app: 'cafepulse',
+        exported_at: new Date().toISOString(),
+        total: bookmarkedIds.length,
+        ids: bookmarkedIds,
+        ...(cafes ? { cafes: matched } : {}),
+      },
+      null,
+      2
+    );
+  };
+
   return {
     bookmarkedIds,
     toggleBookmark,
     isBookmarked,
+    buildBookmarksJson,
     totalBookmarks: bookmarkedIds.length,
   };
 }

@@ -778,35 +778,30 @@ export const api = {
       return null;
     }
 
-    // 1. Try primary Flask backend /api/gmaps/parse first if deployed
+    // 1. Try Flask backend /api/gmaps/parse with primary -> fallback failover
     try {
-      const backendRes = await fetch(`${PRIMARY_API_URL}/api/gmaps/parse`, {
+      const data = await fetchWithFallback<{
+        candidate?: MapsPlaceCandidate;
+        already_synced?: boolean;
+      }>('/api/gmaps/parse', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: trimmed }),
       });
-      if (backendRes.ok) {
-        const data = await backendRes.json();
-        if (data?.candidate) {
-          return {
-            ...data.candidate,
-            already_synced: Boolean(data.already_synced),
-          };
-        }
-      } else if (backendRes.status === 400 || backendRes.status === 422) {
-        const errBody = await backendRes.json().catch(() => null);
-        throw new Error(errBody?.message || errBody?.error || 'Tautan Google Maps tidak dapat diurai.');
+      if (data?.candidate) {
+        return {
+          ...data.candidate,
+          already_synced: Boolean(data.already_synced),
+        };
       }
     } catch (err) {
-      // Only propagate validation errors; otherwise fall back to Next.js /api/gmaps/parse
-      if (err instanceof Error && !err.message.includes('fetch') && !err.message.includes('Network')) {
-        if (
-          err.message.includes('Tautan') ||
-          err.message.includes('domain') ||
-          err.message.includes('diizinkan')
-        ) {
-          throw err;
-        }
+      // Propagate real 4xx validation errors (except 404 when route isn't deployed on host)
+      if (
+        err instanceof ApiClientError &&
+        err.status >= 400 &&
+        err.status < 500 &&
+        err.status !== 404
+      ) {
+        throw err;
       }
     }
 

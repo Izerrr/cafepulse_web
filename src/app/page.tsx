@@ -28,6 +28,9 @@ import {
   LayoutGrid,
   Map as MapIcon,
   ShieldCheck,
+  Copy,
+  Check,
+  Download,
 } from 'lucide-react';
 
 const CafeInteractiveMap = dynamic(
@@ -74,8 +77,10 @@ export default function HomePage() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isAccessModalOpen, setIsAccessModalOpen] = useState(false);
 
-  const { isBookmarked, toggleBookmark, totalBookmarks, bookmarkedIds } = useBookmarks();
+  const { isBookmarked, toggleBookmark, totalBookmarks, bookmarkedIds, buildBookmarksJson } =
+    useBookmarks();
   const { role, isCurator, loginAsCurator, logoutToVisitor } = useUserRole();
+  const [bookmarkCopied, setBookmarkCopied] = useState(false);
 
   const exploreRef = useRef<HTMLDivElement>(null);
 
@@ -165,6 +170,31 @@ export default function HomePage() {
   });
 
   const allCafes = useMemo(() => cafeResponse?.data || [], [cafeResponse?.data]);
+
+  const downloadBookmarksFile = (json: string) => {
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'cafepulse-bookmarks.json';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCopyBookmarksJson = async () => {
+    const json = buildBookmarksJson(allCafes);
+    try {
+      await navigator.clipboard.writeText(json);
+      setBookmarkCopied(true);
+      setTimeout(() => setBookmarkCopied(false), 2000);
+    } catch {
+      downloadBookmarksFile(json);
+    }
+  };
+
+  const handleExportBookmarksJson = () => {
+    downloadBookmarksFile(buildBookmarksJson(allCafes));
+  };
 
   // Handle Mood Selection
   const handleSelectMood = (mood: MoodMode) => {
@@ -284,7 +314,37 @@ export default function HomePage() {
               </h2>
             </div>
 
-            <div className="flex items-center gap-2 self-start sm:self-auto">
+            <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+              {currentMood === 'BOOKMARKS' && totalBookmarks > 0 && (
+                <div className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleCopyBookmarksJson}
+                    className="flex items-center gap-1.5 rounded-full border border-canvas-border bg-canvas-surface px-3 py-1.5 text-[11px] font-semibold text-roast-800 hover:border-crema-500 transition-colors"
+                  >
+                    {bookmarkCopied ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>JSON Tersalin</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 text-crema-500" />
+                        <span>Salin JSON</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportBookmarksJson}
+                    className="flex items-center gap-1.5 rounded-full border border-canvas-border bg-canvas-surface px-3 py-1.5 text-[11px] font-semibold text-roast-800 hover:border-crema-500 transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5 text-crema-500" />
+                    <span>Ekspor</span>
+                  </button>
+                </div>
+              )}
+
               <div className="inline-flex rounded-full border border-canvas-border bg-canvas-surface p-1 shadow-xs">
                 <button
                   type="button"
