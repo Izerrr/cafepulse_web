@@ -383,11 +383,10 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
       scrollWheelZoom: true,
     });
 
-    // Legal, fast CartoDB Voyager basemap (OpenStreetMap data)
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-      maxZoom: 20,
-      subdomains: "abcd",
-      attribution: "&copy; OpenStreetMap &bull; &copy; CARTO &bull; CafePulse Solo",
+    // Free, legal OpenStreetMap basemap (zero API key required)
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors &bull; CafePulse Solo",
     }).addTo(map);
 
     const layerGroup = L.layerGroup().addTo(map);
