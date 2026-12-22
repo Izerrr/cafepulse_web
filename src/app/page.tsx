@@ -4,7 +4,13 @@ import React, { useState, useRef, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
 import { api, isCafeOpenNow } from '@/lib/api';
-import { Cafe, FilterState, MapsPlaceCandidate } from '@/types/cafe';
+import {
+  Cafe,
+  CafeCluster,
+  FilterState,
+  MapsPlaceCandidate,
+  PriceTier,
+} from '@/types/cafe';
 import Navbar from '@/components/navbar/Navbar';
 import OnlinesHero from '@/components/hero/OnlinesHero';
 import MoodSwitcher, { MoodMode } from '@/components/filters/MoodSwitcher';
@@ -64,6 +70,8 @@ export default function HomePage() {
   const [filters, setFilters] = useState<FilterState>(initialFilters);
   const [currentMood, setCurrentMood] = useState<MoodMode>('ALL');
   const [openNowOnly, setOpenNowOnly] = useState(false);
+  const [clusterFilter, setClusterFilter] = useState<'ALL' | CafeCluster>('ALL');
+  const [priceFilter, setPriceFilter] = useState<'ALL' | PriceTier>('ALL');
   const [viewMode, setViewMode] = useState<ViewMode>('both');
 
   const [selectedCafe, setSelectedCafe] = useState<Cafe | null>(null);
@@ -231,6 +239,14 @@ export default function HomePage() {
         return false;
       }
 
+      if (clusterFilter !== 'ALL' && cafe.cluster !== clusterFilter) {
+        return false;
+      }
+
+      if (priceFilter !== 'ALL' && cafe.amenities?.price_tier !== priceFilter) {
+        return false;
+      }
+
       const amenities = cafe.amenities;
       if (!amenities) return true;
 
@@ -249,7 +265,7 @@ export default function HomePage() {
 
       return true;
     });
-  }, [allCafes, filters, currentMood, bookmarkedIds, openNowOnly]);
+  }, [allCafes, filters, currentMood, bookmarkedIds, openNowOnly, clusterFilter, priceFilter]);
 
   const maintenanceBanner = publicSettings?.maintenance_banner?.trim() || '';
   const heroAnnouncement = publicSettings?.hero_announcement?.trim() || '';
@@ -300,6 +316,8 @@ export default function HomePage() {
             setFilters(initialFilters);
             setCurrentMood('ALL');
             setOpenNowOnly(false);
+            setClusterFilter('ALL');
+            setPriceFilter('ALL');
           }}
           totalResults={filteredCafes.length}
         />
@@ -324,6 +342,31 @@ export default function HomePage() {
                 <Clock className="h-3 w-3" />
                 <span>Buka sekarang</span>
               </button>
+
+              <select
+                value={clusterFilter}
+                onChange={(e) => setClusterFilter(e.target.value as 'ALL' | CafeCluster)}
+                aria-label="Filter klaster tempat"
+                className="rounded-full border border-canvas-border bg-white px-3 py-1 text-xs font-medium text-roast-700 focus:border-crema-500 focus:outline-none"
+              >
+                <option value="ALL">Semua Klaster</option>
+                <option value="SPECIALTY_COFFEE">Specialty Coffee</option>
+                <option value="WARKOP_WEDANGAN">Warkop &amp; Wedangan</option>
+                <option value="COFFEE_EATERY">Coffee &amp; Eatery</option>
+                <option value="COWORKING_STUDY">Coworking / Study</option>
+              </select>
+
+              <select
+                value={priceFilter}
+                onChange={(e) => setPriceFilter(e.target.value as 'ALL' | PriceTier)}
+                aria-label="Filter kisaran harga"
+                className="rounded-full border border-canvas-border bg-white px-3 py-1 text-xs font-medium text-roast-700 focus:border-crema-500 focus:outline-none"
+              >
+                <option value="ALL">Semua Harga</option>
+                <option value="BUDGET">Budget (&lt; 20k)</option>
+                <option value="MID">Menengah (20–35k)</option>
+                <option value="PREMIUM">Premium (&gt; 35k)</option>
+              </select>
             </div>
 
             <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">

@@ -12,6 +12,7 @@ import {
   api,
   CURATED_SOLO_PLACES,
   extractGoogleMapsUrlFromInput,
+  getGoogleMapsPlaceUrl,
   inferPlaceCategory,
   isPlaceAlreadySynced,
   normalizeCrowdDensity,
@@ -738,7 +739,12 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
       const isSelected = selectedCandidate?.id === cand.id;
       const cat = cand.category || inferPlaceCategory(cand.name);
       const catLabel = CATEGORY_LABELS[cat];
-      const gmapsPlaceUrl = cand.google_maps_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${cand.name} ${cand.address}`)}`;
+      const gmapsPlaceUrl = getGoogleMapsPlaceUrl({
+        google_maps_url: cand.google_maps_url,
+        google_place_id: cand.place_id,
+        latitude: cand.latitude,
+        longitude: cand.longitude,
+      });
 
       const icon = L.divIcon({
         className: "cafepulse-gmap-pin",
@@ -1241,7 +1247,12 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                 </button>
 
                 <a
-                  href={selectedCandidate.google_maps_url || `https://www.google.com/maps/dir/?api=1&destination=${selectedCandidate.latitude},${selectedCandidate.longitude}`}
+                  href={getGoogleMapsPlaceUrl({
+                    google_maps_url: selectedCandidate.google_maps_url,
+                    google_place_id: selectedCandidate.place_id,
+                    latitude: selectedCandidate.latitude,
+                    longitude: selectedCandidate.longitude,
+                  })}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full py-2 px-3 rounded-full border border-canvas-border hover:border-roast-900 text-roast-700 font-mono text-[11px] font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5"

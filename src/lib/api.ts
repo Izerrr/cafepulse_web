@@ -77,6 +77,22 @@ export function isCafeOpenNow(openingHours?: string | null): boolean | null {
   return nowMins >= startMins || nowMins <= endMins;
 }
 
+export function getGoogleMapsPlaceUrl(cafe: {
+  google_maps_url?: string | null;
+  google_place_id?: string | null;
+  latitude: number;
+  longitude: number;
+}): string {
+  if (cafe.google_maps_url && cafe.google_maps_url.trim()) {
+    return cafe.google_maps_url.trim();
+  }
+  const pid = (cafe.google_place_id || '').trim();
+  if (pid.startsWith('ChIJ')) {
+    return `https://www.google.com/maps/search/?api=1&query=${cafe.latitude},${cafe.longitude}&query_place_id=${encodeURIComponent(pid)}`;
+  }
+  return `https://www.google.com/maps/search/?api=1&query=${cafe.latitude},${cafe.longitude}`;
+}
+
 export function formatLastAudited(isoDate?: string | null): string | null {
   if (!isoDate) return null;
   const parsed = new Date(isoDate);
@@ -425,19 +441,6 @@ export function getLocalReviews(cafeId: number): CafeReview[] {
   }
 }
 
-function saveLocalReview(cafeId: number, review: CafeReview) {
-  if (typeof window === 'undefined') return;
-  try {
-    const raw = localStorage.getItem(LOCAL_REVIEWS_KEY);
-    const parsed: Record<number, CafeReview[]> = raw ? JSON.parse(raw) : {};
-    const existing = parsed[cafeId] || [];
-    parsed[cafeId] = [review, ...existing];
-    localStorage.setItem(LOCAL_REVIEWS_KEY, JSON.stringify(parsed));
-  } catch {
-    // ignore storage errors
-  }
-}
-
 export function deleteLocalReview(cafeId: number, reviewId: number) {
   if (typeof window === 'undefined') return;
   try {
@@ -550,6 +553,19 @@ export const api = {
     const qs = query.toString();
     const endpoint = `/api/cafes${qs ? `?${qs}` : ''}`;
     return fetchWithFallback<CafeListResponse>(endpoint);
+  },
+
+  // Fetch latest public community reviews (used in Hero bubbles)
+  async getRecentReviews(limit = 2): Promise<Array<CafeReview & { cafe_name?: string }>> {
+    try {
+      const res = await fetchWithFallback<{
+        status: string;
+        data: Array<CafeReview & { cafe_name?: string }>;
+      }>(`/api/reviews/recent?limit=${limit}`);
+      return res?.data || [];
+    } catch {
+      return [];
+    }
   },
 
   // Fetch public runtime web settings from /api/public/settings
@@ -668,7 +684,7 @@ export const api = {
     });
   },
 
-  // Submit community review & sync live Wi-Fi / crowd telemetry to API
+  // Submit community review & sync live Wi-Fi / crowd telemetry directly to backend (honest error on failure)
   async submitReview(
     cafeId: number,
     payload: CreateReviewInput
@@ -680,47 +696,18 @@ export const api = {
         : undefined,
     };
 
-    try {
-      const res = await fetchWithFallback<{ status: string; review: CafeReview }>(
-        `/api/cafes/${cafeId}/reviews`,
-        {
-          method: 'POST',
-          body: JSON.stringify(normalizedPayload),
-        }
-      );
-      if (res?.review) {
-        return { status: 'success', review: res.review, persistedRemote: true };
+    const res = await fetchWithFallback<{ status: string; review: CafeReview }>(
+      `/api/cafes/${cafeId}/reviews`,
+      {
+        method: 'POST',
+        body: JSON.stringify(normalizedPayload),
       }
-    } catch {
-      // Fall back to local archive + telemetry update when remote /reviews isn't available yet
-    }
+    );
 
-    const localReview: CafeReview = {
-      id: Date.now(),
-      cafe_id: cafeId,
-      reviewer_name: normalizedPayload.reviewer_name,
-      rating: normalizedPayload.rating,
-      comment: normalizedPayload.comment,
-      verified_wifi_speed: normalizedPayload.verified_wifi_speed,
-      verified_crowd: normalizedPayload.verified_crowd,
-      created_at: new Date().toISOString(),
-    };
-    saveLocalReview(cafeId, localReview);
-
-    const updatePayload: UpdateCafeInput = {};
-    if (normalizedPayload.verified_crowd) {
-      updatePayload.crowd_density = normalizedPayload.verified_crowd;
+    if (!res?.review) {
+      throw new Error('Ulasan gagal disimpan ke server. Silakan coba lagi.');
     }
-    if (normalizedPayload.verified_wifi_speed && normalizedPayload.verified_wifi_speed > 0) {
-      updatePayload.amenities = {
-        wifi_speed_mbps: normalizedPayload.verified_wifi_speed,
-      };
-    }
-    if (Object.keys(updatePayload).length > 0) {
-      await api.updateCafe(cafeId, updatePayload).catch(() => null);
-    }
-
-    return { status: 'success', review: localReview, persistedRemote: false };
+    return { status: 'success', review: res.review, persistedRemote: true };
   },
 
   // Reverse geocode & snap to nearby POI (Cafe, Warkop, Resto) in Surakarta

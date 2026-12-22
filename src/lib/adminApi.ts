@@ -213,4 +213,12 @@ export const adminApi = {
       body: JSON.stringify({ url }),
     });
   },
+
+  async createCafe(payload: Record<string, unknown>): Promise<Cafe> {
+    const res = await adminFetch<{ data: Cafe }>('/api/cafes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
 };

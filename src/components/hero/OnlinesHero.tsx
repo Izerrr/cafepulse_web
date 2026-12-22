@@ -3,8 +3,10 @@
 import React, { useRef, useState } from 'react';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowDown, Coffee, Sparkles, Heart, Compass, BookOpen, Map } from 'lucide-react';
 import { Cafe } from '@/types/cafe';
+import { api } from '@/lib/api';
 import GrillaCeldas from './GrillaCeldas';
 import AnimatedCursors from './AnimatedCursors';
 import TypingCodeBlock from './TypingCodeBlock';
@@ -27,6 +29,14 @@ export default function OnlinesHero({
   const heroRef = useRef<HTMLDivElement>(null);
   const [isFocusMode, setIsFocusMode] = useState(false);
 
+  const { data: recentReviews = [] } = useQuery({
+    queryKey: ['recent-reviews-hero'],
+    queryFn: () => api.getRecentReviews(2),
+    staleTime: 60_000,
+  });
+  const firstReview = recentReviews[0];
+  const secondReview = recentReviews[1];
+
   const toggleFocus = () => {
     const next = !isFocusMode;
     setIsFocusMode(next);
@@ -36,7 +46,7 @@ export default function OnlinesHero({
   return (
     <section
       ref={heroRef}
-      className="relative w-full overflow-hidden bg-canvas-bg border-b border-canvas-border select-none min-h-187.5 lg:min-h-215 flex flex-col justify-between"
+      className="relative w-full overflow-hidden bg-canvas-bg border-b border-canvas-border select-none min-h-[calc(100svh-57px)] flex flex-col justify-center"
     >
       {/* 0. Subtle Surakarta Map Blueprint Overlay (Cartographic Radar Background) */}
       <div
@@ -54,7 +64,7 @@ export default function OnlinesHero({
       <AnimatedCursors cafes={cafes} />
 
       {/* 3. Center Canvas & Floating Welcoming Artifacts */}
-      <div className="relative mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8 flex flex-col justify-center items-center py-12 lg:py-16">
+      <div className="relative mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8 flex flex-col justify-center items-center py-8 sm:py-12">
         
         {/* =======================================================================
             FLOATING WELCOMING CAFE ARTIFACTS
@@ -114,77 +124,89 @@ export default function OnlinesHero({
           <TypingCodeBlock />
         </motion.div>
 
-        {/* Figma Comment Bubble 1 (Top Right: Review Dian Pramesti with Authentic Avatar) */}
-        <motion.div
-          drag
-          dragConstraints={heroRef}
-          dragElastic={0.15}
-          whileHover={{ scale: 1.03, cursor: 'grab' }}
-          whileDrag={{ scale: 1.06, cursor: 'grabbing', zIndex: 40 }}
-          animate={{
-            y: [0, -6, 0],
-          }}
-          transition={{
-            duration: 5.5,
-            repeat: Infinity,
-            ease: 'easeInOut',
-          }}
-          className="hidden sm:flex absolute top-12 right-6 lg:right-24 z-10 comentario-figma__burbuja"
-        >
-          <div className="relative w-8 h-8 shrink-0 rounded-full overflow-hidden border border-crema-300 shadow-xs">
-            <Image
-              src="/onlines/avatar-dian.svg"
-              alt="Dian Pramesti"
-              fill
-              className="object-cover"
-            />
-          </div>
-          <div className="flex flex-col gap-0.5 text-xs">
-            <div className="flex items-center gap-1.5 font-sans text-[11px] text-roast-900">
-              <strong className="font-semibold text-crema-600">Dian Pramesti</strong>
-              <span className="text-roast-400">pengunjung</span>
+        {/* Figma Comment Bubble 1 (Top Right: Real Latest Review from Backend) */}
+        {firstReview && (
+          <motion.div
+            drag
+            dragConstraints={heroRef}
+            dragElastic={0.15}
+            whileHover={{ scale: 1.03, cursor: 'grab' }}
+            whileDrag={{ scale: 1.06, cursor: 'grabbing', zIndex: 40 }}
+            animate={{
+              y: [0, -6, 0],
+            }}
+            transition={{
+              duration: 5.5,
+              repeat: Infinity,
+              ease: 'easeInOut',
+            }}
+            className="hidden sm:flex absolute top-12 right-6 lg:right-24 z-10 comentario-figma__burbuja"
+          >
+            <div className="relative w-8 h-8 shrink-0 rounded-full overflow-hidden border border-crema-300 shadow-xs">
+              <Image
+                src="/onlines/avatar-dian.svg"
+                alt={firstReview.reviewer_name || 'Pengunjung'}
+                fill
+                className="object-cover"
+              />
             </div>
-            <p className="font-sans text-[11px] leading-relaxed text-roast-700">
-              Enak banget buat ngobrol santai sore hari, suasananya syahdu dan gak bising.
-            </p>
-          </div>
-        </motion.div>
+            <div className="flex flex-col gap-0.5 text-xs">
+              <div className="flex items-center gap-1.5 font-sans text-[11px] text-roast-900">
+                <strong className="font-semibold text-crema-600">
+                  {firstReview.reviewer_name || 'Pengunjung'}
+                </strong>
+                <span className="text-roast-400 truncate max-w-[110px]">
+                  {firstReview.cafe_name || 'ulasan'}
+                </span>
+              </div>
+              <p className="font-sans text-[11px] leading-relaxed text-roast-700 line-clamp-2">
+                {firstReview.comment}
+              </p>
+            </div>
+          </motion.div>
+        )}
 
-        {/* Figma Comment Bubble 2 (Bottom Left: Review Reza Pratama with Authentic Avatar) */}
-        <motion.div
-          drag
-          dragConstraints={heroRef}
-          dragElastic={0.15}
-          whileHover={{ scale: 1.03, cursor: 'grab' }}
-          whileDrag={{ scale: 1.06, cursor: 'grabbing', zIndex: 40 }}
-          animate={{
-            y: [0, 6, 0],
-          }}
-          transition={{
-            duration: 6.2,
-            repeat: Infinity,
-            ease: 'easeInOut',
-          }}
-          className="hidden md:flex absolute bottom-24 left-8 lg:left-20 z-10 comentario-figma__burbuja"
-        >
-          <div className="relative w-8 h-8 shrink-0 rounded-full overflow-hidden border border-crema-300 shadow-xs">
-            <Image
-              src="/onlines/avatar-reza.svg"
-              alt="Reza Pratama"
-              fill
-              className="object-cover"
-            />
-          </div>
-          <div className="flex flex-col gap-0.5 text-xs">
-            <div className="flex items-center gap-1.5 font-sans text-[11px] text-roast-900">
-              <strong className="font-semibold text-crema-600">Reza Pratama</strong>
-              <span className="text-roast-400">singgah</span>
+        {/* Figma Comment Bubble 2 (Bottom Left: Real Latest Review from Backend) */}
+        {secondReview && (
+          <motion.div
+            drag
+            dragConstraints={heroRef}
+            dragElastic={0.15}
+            whileHover={{ scale: 1.03, cursor: 'grab' }}
+            whileDrag={{ scale: 1.06, cursor: 'grabbing', zIndex: 40 }}
+            animate={{
+              y: [0, 6, 0],
+            }}
+            transition={{
+              duration: 6.2,
+              repeat: Infinity,
+              ease: 'easeInOut',
+            }}
+            className="hidden md:flex absolute bottom-24 left-8 lg:left-20 z-10 comentario-figma__burbuja"
+          >
+            <div className="relative w-8 h-8 shrink-0 rounded-full overflow-hidden border border-crema-300 shadow-xs">
+              <Image
+                src="/onlines/avatar-reza.svg"
+                alt={secondReview.reviewer_name || 'Pengunjung'}
+                fill
+                className="object-cover"
+              />
             </div>
-            <p className="font-sans text-[11px] leading-relaxed text-roast-700">
-              Colokan aman di dekat jendela, AC dingin, kopinya pas banget di lidah.
-            </p>
-          </div>
-        </motion.div>
+            <div className="flex flex-col gap-0.5 text-xs">
+              <div className="flex items-center gap-1.5 font-sans text-[11px] text-roast-900">
+                <strong className="font-semibold text-crema-600">
+                  {secondReview.reviewer_name || 'Pengunjung'}
+                </strong>
+                <span className="text-roast-400 truncate max-w-[110px]">
+                  {secondReview.cafe_name || 'ulasan'}
+                </span>
+              </div>
+              <p className="font-sans text-[11px] leading-relaxed text-roast-700 line-clamp-2">
+                {secondReview.comment}
+              </p>
+            </div>
+          </motion.div>
+        )}
 
         {/* Welcoming Mood Switch Pill (Above Center Title) */}
         <motion.div
@@ -230,7 +252,7 @@ export default function OnlinesHero({
           dragConstraints={heroRef}
           dragElastic={0.12}
           whileHover={{ cursor: 'move' }}
-          className="relative inline-flex items-center justify-center p-6 sm:p-10 select-none z-10"
+          className="relative inline-flex items-center justify-center px-6 py-5 sm:px-10 sm:py-7 select-none z-10 text-center"
         >
           {/* Dashed Selection Bounding Box with Warm Handles */}
           <div className="home-hero__seleccion absolute inset-0">
@@ -243,7 +265,7 @@ export default function OnlinesHero({
           </div>
 
           {/* Massive Display Title with Warm Amber Dot */}
-          <h1 className="onlines-display-title">
+          <h1 className="onlines-display-title leading-none text-center">
             cafepulse<span className="text-crema-500">.</span>
           </h1>
         </motion.div>

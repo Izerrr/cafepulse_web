@@ -40,9 +40,11 @@ export default function MoodSwitcher({ currentMood, onSelectMood, totalBookmarks
   ];
 
   return (
-    <div className="border-b border-canvas-border bg-canvas-bg py-4 px-4 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-7xl flex flex-wrap items-center gap-2">
-        <span className="text-[11px] font-mono text-roast-400 uppercase tracking-wider mr-2 hidden sm:inline">Cari Berdasarkan Suasana:</span>
+    <div className="border-b border-canvas-border bg-canvas-bg py-3 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+        <span className="text-[11px] font-mono text-roast-400 uppercase tracking-wider mr-1 hidden sm:inline shrink-0">
+          Suasana:
+        </span>
 
         {moods.map((m) => {
           const Icon = m.icon;
@@ -51,7 +53,7 @@ export default function MoodSwitcher({ currentMood, onSelectMood, totalBookmarks
             <button
               key={m.id}
               onClick={() => onSelectMood(m.id)}
-              className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-all ${
+              className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-all shrink-0 whitespace-nowrap ${
                 isActive ? "bg-roast-900 text-white shadow-xs" : "border border-canvas-border bg-white text-roast-700 hover:border-canvas-border-hover hover:bg-canvas-surface hover:text-roast-900"
               }`}
             >

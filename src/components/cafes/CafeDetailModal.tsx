@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   api,
   deleteLocalReview,
+  getGoogleMapsPlaceUrl,
   getLocalReviews,
   normalizeCrowdDensity,
   normalizeNoiseLevel,
@@ -109,9 +110,7 @@ export default function CafeDetailModal({
     }
   };
 
-  const mapsUrl =
-    currentCafe.google_maps_url ||
-    `https://www.google.com/maps/search/?api=1&query=${currentCafe.latitude},${currentCafe.longitude}`;
+  const mapsUrl = getGoogleMapsPlaceUrl(currentCafe);
 
   const getCrowdBadge = (density: string) => {
     switch (density) {

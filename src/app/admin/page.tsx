@@ -61,13 +61,32 @@ export default function AdminDashboardPage() {
   const [heroAnnouncement, setHeroAnnouncement] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
 
-  // Gmaps parser tool
+  // Gmaps parser tool + full WFC audit form
   const [gmapsInput, setGmapsInput] = useState('');
   const [parsingGmaps, setParsingGmaps] = useState(false);
   const [parsedResult, setParsedResult] = useState<{
     already_synced: boolean;
     candidate: MapsPlaceCandidate;
   } | null>(null);
+  const [savingAuditCafe, setSavingAuditCafe] = useState(false);
+  const [auditForm, setAuditForm] = useState({
+    name: '',
+    address: '',
+    opening_hours: '08:00 - 22:00',
+    cluster: 'SPECIALTY_COFFEE',
+    crowd_density: 'MODERATE',
+    wifi_speed_mbps: 50,
+    wifi_stability: 'EXCELLENT',
+    wifi_policy: 'FREE',
+    plug_score: 'PLENTY',
+    noise_level: 'MODERATE',
+    seating_type: 'MIXED',
+    price_tier: 'MID',
+    air_conditioned: true,
+    has_outdoor: false,
+    has_prayer_room: false,
+    moderation_status: 'audited',
+  });
 
   const [cafeSearch, setCafeSearch] = useState('');
 
@@ -171,11 +190,59 @@ export default function AdminDashboardPage() {
     try {
       const res = await adminApi.parseGmapsUrl(gmapsInput.trim());
       setParsedResult(res);
+      setAuditForm((prev) => ({
+        ...prev,
+        name: res.candidate.name || prev.name,
+        address: res.candidate.address || prev.address,
+        opening_hours: res.candidate.opening_hours || prev.opening_hours,
+      }));
       flash('Tautan Google Maps berhasil diurai lewat backend Flask.');
     } catch (err: unknown) {
       setDataError(err instanceof Error ? err.message : 'Gagal mengurai tautan.');
     } finally {
       setParsingGmaps(false);
+    }
+  };
+
+  const handleSaveAuditedCafe = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!parsedResult || parsedResult.already_synced) return;
+    setSavingAuditCafe(true);
+    setDataError(null);
+    try {
+      await adminApi.createCafe({
+        name: auditForm.name.trim(),
+        address: auditForm.address.trim(),
+        district: parsedResult.candidate.district || undefined,
+        latitude: parsedResult.candidate.latitude,
+        longitude: parsedResult.candidate.longitude,
+        opening_hours: auditForm.opening_hours.trim() || '08:00 - 22:00',
+        cluster: auditForm.cluster,
+        crowd_density: auditForm.crowd_density,
+        moderation_status: auditForm.moderation_status,
+        google_place_id: parsedResult.candidate.place_id || undefined,
+        google_maps_url: parsedResult.candidate.google_maps_url || undefined,
+        amenities: {
+          wifi_speed_mbps: Number(auditForm.wifi_speed_mbps) || 0,
+          wifi_stability: auditForm.wifi_stability,
+          wifi_policy: auditForm.wifi_policy,
+          plug_score: auditForm.plug_score,
+          noise_level: auditForm.noise_level,
+          seating_type: auditForm.seating_type,
+          price_tier: auditForm.price_tier,
+          air_conditioned: auditForm.air_conditioned,
+          has_outdoor: auditForm.has_outdoor,
+          has_prayer_room: auditForm.has_prayer_room,
+        },
+      });
+      flash(`'${auditForm.name}' berhasil disimpan ke database.`);
+      setParsedResult(null);
+      setGmapsInput('');
+      await loadAll();
+    } catch (err: unknown) {
+      setDataError(err instanceof Error ? err.message : 'Gagal menyimpan kafe.');
+    } finally {
+      setSavingAuditCafe(false);
     }
   };
 
@@ -464,17 +531,162 @@ export default function AdminDashboardPage() {
                 </button>
               </form>
               {parsedResult && (
-                <div className="rounded-xl border border-canvas-border bg-canvas-surface p-3.5 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-roast-900">{parsedResult.candidate.name}</span>
-                    <span className={parsedResult.already_synced ? 'text-amber-700 font-semibold' : 'text-emerald-700 font-semibold'}>
-                      {parsedResult.already_synced ? 'Sudah ada di DB' : 'Kandidat baru'}
-                    </span>
+                <div className="rounded-xl border border-canvas-border bg-canvas-surface p-4 text-xs space-y-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-roast-900">{parsedResult.candidate.name}</span>
+                      <span className={parsedResult.already_synced ? 'text-amber-700 font-semibold' : 'text-emerald-700 font-semibold'}>
+                        {parsedResult.already_synced ? 'Sudah ada di DB' : 'Kandidat baru'}
+                      </span>
+                    </div>
+                    <p className="text-roast-600">{parsedResult.candidate.address}</p>
+                    <p className="font-mono text-[11px] text-roast-500">
+                      {parsedResult.candidate.latitude}, {parsedResult.candidate.longitude} · place_id: {parsedResult.candidate.place_id || '-'}
+                    </p>
                   </div>
-                  <p className="text-roast-600">{parsedResult.candidate.address}</p>
-                  <p className="font-mono text-[11px] text-roast-500">
-                    {parsedResult.candidate.latitude}, {parsedResult.candidate.longitude} · place_id: {parsedResult.candidate.place_id || '-'}
-                  </p>
+
+                  {!parsedResult.already_synced && (
+                    <form onSubmit={handleSaveAuditedCafe} className="border-t border-canvas-border pt-3 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input
+                          type="text"
+                          required
+                          value={auditForm.name}
+                          onChange={(e) => setAuditForm({ ...auditForm, name: e.target.value })}
+                          placeholder="Nama tempat"
+                          className="rounded-lg border border-canvas-border bg-white px-3 py-1.5 text-xs"
+                        />
+                        <input
+                          type="text"
+                          required
+                          value={auditForm.opening_hours}
+                          onChange={(e) => setAuditForm({ ...auditForm, opening_hours: e.target.value })}
+                          placeholder="08:00 - 22:00 atau 24 Jam"
+                          className="rounded-lg border border-canvas-border bg-white px-3 py-1.5 text-xs font-mono"
+                        />
+                        <input
+                          type="text"
+                          required
+                          value={auditForm.address}
+                          onChange={(e) => setAuditForm({ ...auditForm, address: e.target.value })}
+                          placeholder="Alamat lengkap"
+                          className="rounded-lg border border-canvas-border bg-white px-3 py-1.5 text-xs sm:col-span-2"
+                        />
+                        <select
+                          value={auditForm.cluster}
+                          onChange={(e) => setAuditForm({ ...auditForm, cluster: e.target.value })}
+                          className="rounded-lg border border-canvas-border bg-white px-3 py-1.5 text-xs"
+                        >
+                          <option value="SPECIALTY_COFFEE">Specialty Coffee</option>
+                          <option value="WARKOP_WEDANGAN">Warkop &amp; Wedangan</option>
+                          <option value="COFFEE_EATERY">Coffee &amp; Eatery</option>
+                          <option value="COWORKING_STUDY">Coworking / Study</option>
+                        </select>
+                        <select
+                          value={auditForm.price_tier}
+                          onChange={(e) => setAuditForm({ ...auditForm, price_tier: e.target.value })}
+                          className="rounded-lg border border-canvas-border bg-white px-3 py-1.5 text-xs"
+                        >
+                          <option value="BUDGET">Harga Budget (&lt;20k)</option>
+                          <option value="MID">Harga Menengah (20-35k)</option>
+                          <option value="PREMIUM">Harga Premium (&gt;35k)</option>
+                        </select>
+                        <input
+                          type="number"
+                          min={0}
+                          value={auditForm.wifi_speed_mbps}
+                          onChange={(e) => setAuditForm({ ...auditForm, wifi_speed_mbps: Number(e.target.value) })}
+                          placeholder="Wi-Fi Mbps"
+                          className="rounded-lg border border-canvas-border bg-white px-3 py-1.5 text-xs font-mono"
+                        />
+                        <select
+                          value={auditForm.wifi_policy}
+                          onChange={(e) => setAuditForm({ ...auditForm, wifi_policy: e.target.value })}
+                          className="rounded-lg border border-canvas-border bg-white px-3 py-1.5 text-xs"
+                        >
+                          <option value="FREE">Wi-Fi Bebas</option>
+                          <option value="VOUCHER">Voucher per Struk</option>
+                          <option value="TIME_LIMITED">Batas Durasi</option>
+                        </select>
+                        <select
+                          value={auditForm.plug_score}
+                          onChange={(e) => setAuditForm({ ...auditForm, plug_score: e.target.value })}
+                          className="rounded-lg border border-canvas-border bg-white px-3 py-1.5 text-xs"
+                        >
+                          <option value="PLENTY">Colokan Banyak</option>
+                          <option value="LIMITED">Colokan Terbatas</option>
+                          <option value="NONE">Tanpa Colokan</option>
+                        </select>
+                        <select
+                          value={auditForm.noise_level}
+                          onChange={(e) => setAuditForm({ ...auditForm, noise_level: e.target.value })}
+                          className="rounded-lg border border-canvas-border bg-white px-3 py-1.5 text-xs"
+                        >
+                          <option value="QUIET">Tenang</option>
+                          <option value="MODERATE">Sedang</option>
+                          <option value="NOISY">Ramai</option>
+                        </select>
+                        <select
+                          value={auditForm.seating_type}
+                          onChange={(e) => setAuditForm({ ...auditForm, seating_type: e.target.value })}
+                          className="rounded-lg border border-canvas-border bg-white px-3 py-1.5 text-xs"
+                        >
+                          <option value="MIXED">Kursi Campuran</option>
+                          <option value="WOODEN">Meja Kayu</option>
+                          <option value="SOFA">Sofa</option>
+                          <option value="BAR">Bar</option>
+                          <option value="OUTDOOR">Outdoor</option>
+                        </select>
+                        <select
+                          value={auditForm.crowd_density}
+                          onChange={(e) => setAuditForm({ ...auditForm, crowd_density: e.target.value })}
+                          className="rounded-lg border border-canvas-border bg-white px-3 py-1.5 text-xs"
+                        >
+                          <option value="LOW">Keramaian Sepi</option>
+                          <option value="MODERATE">Keramaian Sedang</option>
+                          <option value="FULL">Keramaian Ramai</option>
+                        </select>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-4 text-[11px]">
+                        <label className="inline-flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={auditForm.air_conditioned}
+                            onChange={(e) => setAuditForm({ ...auditForm, air_conditioned: e.target.checked })}
+                            className="accent-crema-500"
+                          />
+                          <span>AC</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={auditForm.has_outdoor}
+                            onChange={(e) => setAuditForm({ ...auditForm, has_outdoor: e.target.checked })}
+                            className="accent-crema-500"
+                          />
+                          <span>Outdoor</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={auditForm.has_prayer_room}
+                            onChange={(e) => setAuditForm({ ...auditForm, has_prayer_room: e.target.checked })}
+                            className="accent-crema-500"
+                          />
+                          <span>Mushola</span>
+                        </label>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={savingAuditCafe}
+                        className="rounded-full bg-emerald-600 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                      >
+                        {savingAuditCafe ? 'Menyimpan...' : 'Simpan & Tayangkan Kafe'}
+                      </button>
+                    </form>
+                  )}
                 </div>
               )}
             </section>

@@ -15,6 +15,7 @@ import {
 import { Cafe } from '@/types/cafe';
 import {
   formatLastAudited,
+  getGoogleMapsPlaceUrl,
   isCafeOpenNow,
   normalizeCrowdDensity,
   normalizeNoiseLevel,
@@ -78,9 +79,7 @@ async function CafeDetailContent({ params }: { params: Promise<{ slug: string }>
   const crowd = normalizeCrowdDensity(cafe.crowd_density);
   const openNow = isCafeOpenNow(cafe.opening_hours);
   const auditedLabel = formatLastAudited(cafe.last_audited_at);
-  const mapsUrl =
-    cafe.google_maps_url ||
-    `https://www.google.com/maps/search/?api=1&query=${cafe.latitude},${cafe.longitude}`;
+  const mapsUrl = getGoogleMapsPlaceUrl(cafe);
   const reviews = cafe.reviews || [];
 
   return (
