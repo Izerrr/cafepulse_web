@@ -250,184 +250,7 @@ export function isPlaceAlreadySynced(
   return false;
 }
 
-export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [
-  {
-    id: 'gmap-tanaku',
-    name: 'Tanaku Kopi Manahan',
-    address: 'Jl. Menteri Supeno No. 17, Manahan, Banjarsari, Surakarta',
-    district: 'Banjarsari',
-    latitude: -7.5542,
-    longitude: 110.8055,
-    google_maps_url: 'https://maps.google.com/?q=Tanaku+Kopi+Manahan+Surakarta',
-    category: 'cafe',
-    source: 'google_maps_curated',
-  },
-  {
-    id: 'gmap-coldnbrew-sr',
-    name: "Cold 'N Brew Slamet Riyadi",
-    address: 'Jl. Brigjen Slamet Riyadi No. 300, Sriwedari, Laweyan, Surakarta',
-    district: 'Laweyan',
-    latitude: -7.5678,
-    longitude: 110.8112,
-    google_maps_url: 'https://maps.google.com/?q=Cold+N+Brew+Slamet+Riyadi+Surakarta',
-    category: 'cafe',
-    source: 'google_maps_curated',
-  },
-  {
-    id: 'gmap-natahati',
-    name: 'Natahati Coffee & Eatery',
-    address: 'Jl. Punggawan No. 6, Punggawan, Banjarsari, Surakarta',
-    district: 'Banjarsari',
-    latitude: -7.5588,
-    longitude: 110.8174,
-    google_maps_url: 'https://maps.google.com/?q=Natahati+Coffee+Surakarta',
-    category: 'cafe',
-    source: 'google_maps_curated',
-  },
-  {
-    id: 'gmap-kopinako',
-    name: 'Kopi Nako Solo',
-    address: 'Jl. M.T. Haryono No. 10, Manahan, Banjarsari, Surakarta',
-    district: 'Banjarsari',
-    latitude: -7.5521,
-    longitude: 110.8091,
-    google_maps_url: 'https://maps.google.com/?q=Kopi+Nako+Manahan+Surakarta',
-    category: 'cafe',
-    source: 'google_maps_curated',
-  },
-  {
-    id: 'gmap-kolektif',
-    name: 'Kolektif Coffee & Space',
-    address: 'Jl. Teuku Umar No. 48, Keprabon, Banjarsari, Surakarta',
-    district: 'Banjarsari',
-    latitude: -7.5691,
-    longitude: 110.8224,
-    google_maps_url: 'https://maps.google.com/?q=Kolektif+Coffee+Keprabon+Surakarta',
-    category: 'cafe',
-    source: 'google_maps_curated',
-  },
-  {
-    id: 'gmap-loske',
-    name: 'Loske Coffee Service',
-    address: 'Jl. Teuku Umar No. 50, Keprabon, Banjarsari, Surakarta',
-    district: 'Banjarsari',
-    latitude: -7.56948,
-    longitude: 110.82292,
-    google_maps_url: 'https://maps.google.com/?q=Loske+Coffee+Service+Surakarta',
-    category: 'cafe',
-    source: 'google_maps_curated',
-  },
-  {
-    id: 'gmap-sototriwindu',
-    name: 'Soto Triwindu Keprabon',
-    address: 'Jl. Teuku Umar No. 43, Keprabon, Banjarsari, Surakarta',
-    district: 'Banjarsari',
-    latitude: -7.56962,
-    longitude: 110.82235,
-    google_maps_url: 'https://maps.google.com/?q=Soto+Triwindu+Surakarta',
-    category: 'resto',
-    source: 'google_maps_curated',
-  },
-  {
-    id: 'gmap-reddog',
-    name: 'REDDog Keprabon Korean',
-    address: 'Jl. Ronggowarsito No. 65, Keprabon, Banjarsari, Surakarta',
-    district: 'Banjarsari',
-    latitude: -7.56898,
-    longitude: 110.82218,
-    google_maps_url: 'https://maps.google.com/?q=RedDog+Keprabon+Surakarta',
-    category: 'resto',
-    source: 'google_maps_curated',
-  },
-  {
-    id: 'gmap-bentokopi',
-    name: 'Bento Kopi Solo UNS',
-    address: 'Jl. Antariksa II, Kentingan, Jebres, Surakarta',
-    district: 'Jebres',
-    latitude: -7.5562,
-    longitude: 110.8548,
-    google_maps_url: 'https://maps.google.com/?q=Bento+Kopi+Solo+UNS',
-    category: 'warkop',
-    source: 'google_maps_curated',
-  },
-  {
-    id: 'gmap-wedanganpendopo',
-    name: 'Wedangan Pendopo Mangkunegaran',
-    address: 'Jl. Sugiyopranoto No. 20, Keprabon, Banjarsari, Surakarta',
-    district: 'Banjarsari',
-    latitude: -7.5679,
-    longitude: 110.8252,
-    google_maps_url: 'https://maps.google.com/?q=Wedangan+Pendopo+Surakarta',
-    category: 'warkop',
-    source: 'google_maps_curated',
-  },
-  {
-    id: 'gmap-warmindouns',
-    name: 'Warkop & Warmindo Surya Kentingan',
-    address: 'Jl. Surya Utama, Jebres, Belakang Kampus UNS, Surakarta',
-    district: 'Jebres',
-    latitude: -7.5575,
-    longitude: 110.8581,
-    google_maps_url: 'https://maps.google.com/?q=Warmindo+Kentingan+UNS+Surakarta',
-    category: 'warkop',
-    source: 'google_maps_curated',
-  },
-  {
-    id: 'gmap-sekutu',
-    name: 'Sekutu Kopi Laweyan',
-    address: 'Jl. Dr. Rajiman No. 450, Bumi, Laweyan, Surakarta',
-    district: 'Laweyan',
-    latitude: -7.5715,
-    longitude: 110.7955,
-    google_maps_url: 'https://maps.google.com/?q=Sekutu+Kopi+Laweyan+Surakarta',
-    category: 'cafe',
-    source: 'google_maps_curated',
-  },
-  {
-    id: 'gmap-bhumi',
-    name: 'Bhumi Kopi Kotabarat',
-    address: 'Jl. Dr. Moewardi No. 42, Mangkubumen, Banjarsari, Surakarta',
-    district: 'Banjarsari',
-    latitude: -7.5618,
-    longitude: 110.8068,
-    google_maps_url: 'https://maps.google.com/?q=Bhumi+Kopi+Kotabarat+Surakarta',
-    category: 'cafe',
-    source: 'google_maps_curated',
-  },
-  {
-    id: 'gmap-arahkopi',
-    name: 'Arah Kopi Kentingan UNS',
-    address: 'Jl. Ki Hajar Dewantara No. 35, Jebres, Surakarta',
-    district: 'Jebres',
-    latitude: -7.5584,
-    longitude: 110.8562,
-    google_maps_url: 'https://maps.google.com/?q=Arah+Kopi+Kentingan+UNS+Surakarta',
-    category: 'cafe',
-    source: 'google_maps_curated',
-  },
-  {
-    id: 'gmap-selaras',
-    name: 'Selaras Coffee & Space Solo',
-    address: 'Jl. Kenanga No. 22, Purwosari, Laweyan, Surakarta',
-    district: 'Laweyan',
-    latitude: -7.5645,
-    longitude: 110.8012,
-    google_maps_url: 'https://maps.google.com/?q=Selaras+Coffee+Purwosari+Surakarta',
-    category: 'cafe',
-    source: 'google_maps_curated',
-  },
-  {
-    id: 'gmap-halojae',
-    name: 'Halo Jae Coffee & Space',
-    address: 'Jl. Kahuripan No. 12, Sumber, Banjarsari, Surakarta',
-    district: 'Banjarsari',
-    latitude: -7.5458,
-    longitude: 110.8123,
-    google_maps_url: 'https://maps.google.com/?q=Halo+Jae+Coffee+Sumber+Surakarta',
-    category: 'cafe',
-    source: 'google_maps_curated',
-  },
-];
+export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [];
 
 export function getLocalReviews(cafeId: number): CafeReview[] {
   if (typeof window === 'undefined') return [];
@@ -482,6 +305,20 @@ function buildRequestHeaders(options?: RequestInit): Record<string, string> {
   return headers;
 }
 
+async function fetchWithTimeout(
+  url: string,
+  options?: RequestInit,
+  timeoutMs = 8000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchWithFallback<T>(
   endpoint: string,
   options?: RequestInit
@@ -490,7 +327,7 @@ async function fetchWithFallback<T>(
   const urlPrimary = `${PRIMARY_API_URL}${endpoint}`;
 
   try {
-    const res = await fetch(urlPrimary, { ...options, headers });
+    const res = await fetchWithTimeout(urlPrimary, { ...options, headers });
     if (!res.ok) {
       const errorBody = await res.json().catch(() => null);
       const err = new ApiClientError(
@@ -517,7 +354,7 @@ async function fetchWithFallback<T>(
     console.warn(`Primary API ${urlPrimary} failed, attempting fallback...`, primaryErr);
 
     const urlFallback = `${FALLBACK_API_URL}${endpoint}`;
-    const fallbackRes = await fetch(urlFallback, { ...options, headers });
+    const fallbackRes = await fetchWithTimeout(urlFallback, { ...options, headers });
     if (!fallbackRes.ok) {
       const errorBody = await fallbackRes.json().catch(() => null);
       throw new ApiClientError(

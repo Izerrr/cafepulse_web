@@ -68,6 +68,7 @@ export default function AdminDashboardPage() {
     already_synced: boolean;
     candidate: MapsPlaceCandidate;
   } | null>(null);
+  const [activeSuggestionId, setActiveSuggestionId] = useState<number | null>(null);
   const [savingAuditCafe, setSavingAuditCafe] = useState(false);
   const [auditForm, setAuditForm] = useState({
     name: '',
@@ -181,14 +182,15 @@ export default function AdminDashboardPage() {
     setAdminEmail(null);
   };
 
-  const handleParseGmaps = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!gmapsInput.trim()) return;
+  const runParseGmaps = async (rawUrl: string, suggestionId: number | null = null) => {
+    if (!rawUrl.trim()) return;
     setParsingGmaps(true);
     setDataError(null);
     setParsedResult(null);
+    setGmapsInput(rawUrl.trim());
+    setActiveSuggestionId(suggestionId);
     try {
-      const res = await adminApi.parseGmapsUrl(gmapsInput.trim());
+      const res = await adminApi.parseGmapsUrl(rawUrl.trim());
       setParsedResult(res);
       setAuditForm((prev) => ({
         ...prev,
@@ -202,6 +204,11 @@ export default function AdminDashboardPage() {
     } finally {
       setParsingGmaps(false);
     }
+  };
+
+  const handleParseGmaps = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runParseGmaps(gmapsInput, null);
   };
 
   const handleSaveAuditedCafe = async (e: React.FormEvent) => {
@@ -235,8 +242,12 @@ export default function AdminDashboardPage() {
           has_prayer_room: auditForm.has_prayer_room,
         },
       });
-      flash(`'${auditForm.name}' berhasil disimpan ke database.`);
+      if (activeSuggestionId !== null) {
+        await adminApi.updateSuggestionStatus(activeSuggestionId, 'reviewed');
+      }
+      flash(`'${auditForm.name}' berhasil disimpan & tayang di peta publik.`);
       setParsedResult(null);
+      setActiveSuggestionId(null);
       setGmapsInput('');
       await loadAll();
     } catch (err: unknown) {
@@ -716,18 +727,26 @@ export default function AdminDashboardPage() {
                           Pengirim: {sug.submitter_name || 'Anonim'}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => runParseGmaps(sug.maps_url, sug.id)}
+                          disabled={parsingGmaps}
+                          className="inline-flex items-center gap-1 rounded-full bg-roast-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-crema-500 disabled:opacity-60"
+                        >
+                          <CheckCircle2 className="h-3 w-3" />
+                          <span>Urai &amp; Audit</span>
+                        </button>
                         <button
                           type="button"
                           onClick={async () => {
                             await adminApi.updateSuggestionStatus(sug.id, 'reviewed');
-                            flash('Saran ditandai selesai.');
+                            flash('Saran ditandai arsip (tidak membuat kafe baru).');
                             loadAll();
                           }}
-                          className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                          className="inline-flex items-center gap-1 rounded-full border border-canvas-border px-3 py-1.5 text-[11px] font-semibold text-roast-700 hover:border-roast-500"
                         >
-                          <CheckCircle2 className="h-3 w-3" />
-                          <span>Selesai</span>
+                          <span>Arsipkan</span>
                         </button>
                         <button
                           type="button"

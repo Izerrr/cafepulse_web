@@ -163,12 +163,9 @@ export default function HomePage() {
     error,
     refetch,
   } = useQuery({
-    queryKey: ['cafes', filters.search, filters.crowdDensity],
-    queryFn: () =>
-      api.getCafes({
-        q: filters.search,
-        crowd_density: filters.crowdDensity,
-      }),
+    queryKey: ['cafes'],
+    queryFn: () => api.getCafes(),
+    staleTime: 60_000,
   });
 
   const allCafes = useMemo(() => cafeResponse?.data || [], [cafeResponse?.data]);
@@ -230,9 +227,21 @@ export default function HomePage() {
   };
 
   const filteredCafes = useMemo(() => {
+    const q = filters.search.trim().toLowerCase();
     return allCafes.filter((cafe) => {
       if (currentMood === 'BOOKMARKS' && !bookmarkedIds.includes(cafe.id)) {
         return false;
+      }
+
+      if (q) {
+        const hay = `${cafe.name} ${cafe.address} ${cafe.district || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
+      if (filters.crowdDensity !== 'ALL') {
+        const normCrowd = (cafe.crowd_density || '').toUpperCase();
+        const mapped = normCrowd === 'HIGH' ? 'FULL' : normCrowd;
+        if (mapped !== filters.crowdDensity) return false;
       }
 
       if (openNowOnly && isCafeOpenNow(cafe.opening_hours) === false) {

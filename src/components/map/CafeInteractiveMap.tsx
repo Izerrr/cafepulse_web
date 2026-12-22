@@ -65,18 +65,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
 
-  // Auto-scan Solo area POIs on initial mount so real cafes/warkops/restos in Surakarta appear
-  useEffect(() => {
-    let active = true;
-    api.scanSoloAreaPOIs().then((places) => {
-      if (active && places.length > 0) {
-        setDiscoveredPlaces(places);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  // Scan only when curator explicitly clicks "Scan Area Peta Ini" (no auto-scan on public load)
 
   // Scan visible viewport bounds for Cafes, Warkops & Restos
   const handleScanVisibleArea = useCallback(async () => {
@@ -903,21 +892,28 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-bold text-roast-900">Peta Google Maps Surakarta &bull; Auto-Detect &amp; Audit Database</h3>
-                <span className="px-2 py-0.5 rounded-full bg-status-green/15 text-status-green font-mono text-[10px] font-bold">{cafes.length} di Database</span>
-                <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 font-mono text-[10px] font-bold flex items-center gap-1">
-                  <MapPin className="w-3 h-3" />
-                  {unsyncedCandidates.length} Titik Siap Audit
+                <h3 className="text-sm font-bold text-roast-900">
+                  {isCurator ? 'Peta Solo — Mode Admin' : 'Peta Kafe Solo'}
+                </h3>
+                <span className="px-2 py-0.5 rounded-full bg-status-green/15 text-status-green font-mono text-[10px] font-bold">
+                  {cafes.length} tempat
                 </span>
+                {isCurator && unsyncedCandidates.length > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 font-mono text-[10px] font-bold flex items-center gap-1">
+                    <MapPin className="w-3 h-3" />
+                    {unsyncedCandidates.length} kandidat
+                  </span>
+                )}
               </div>
               <p className="text-xs text-roast-600 mt-0.5">
-                Klik pointer merah **`+Sync`** atau <strong>klik ikon kafe/warkop/resto mana pun di peta</strong> untuk mengaudit fasilitasnya ke database CafePulse!
+                {isCurator
+                  ? 'Klik kandidat di peta untuk mengaudit & menyimpan ke database.'
+                  : 'Klik pin di peta untuk melihat info Wi-Fi, colokan, jam buka, dan rute Google Maps.'}
               </p>
             </div>
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            {/* Search or Paste Google Maps URL */}
             <form onSubmit={(e) => handleSearchMaps(e)} className="relative flex-1 sm:w-80">
               <Search className="w-3.5 h-3.5 text-roast-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
@@ -926,19 +922,24 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                 onChange={(e) => {
                   const val = e.target.value;
                   setMapSearchQuery(val);
-                  if (extractGoogleMapsUrlFromInput(val)) {
+                  if (isCurator && extractGoogleMapsUrlFromInput(val)) {
                     handleSearchMaps(undefined, val);
                   }
                 }}
                 onPaste={(e) => {
+                  if (!isCurator) return;
                   const pasted = e.clipboardData.getData('text');
                   if (extractGoogleMapsUrlFromInput(pasted)) {
                     setMapSearchQuery(pasted);
                     handleSearchMaps(undefined, pasted);
                   }
                 }}
-                placeholder="Tempel tautan Google Maps (maps.app.goo.gl) atau cari..."
-                className="w-full pl-9 pr-24 py-2 rounded-full bg-canvas-bg border border-canvas-border text-xs text-roast-900 placeholder-roast-400 focus:outline-none focus:border-crema-500"
+                placeholder={
+                  isCurator
+                    ? 'Tempel tautan Google Maps atau cari...'
+                    : 'Cari kafe atau nama jalan di Solo...'
+                }
+                className="w-full pl-9 pr-20 py-2 rounded-full bg-canvas-bg border border-canvas-border text-xs text-roast-900 placeholder-roast-400 focus:outline-none focus:border-crema-500"
               />
               <button
                 type="submit"
@@ -946,11 +947,8 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                 className="absolute right-1.5 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-full bg-roast-900 text-canvas-bg font-mono text-[10px] font-bold hover:bg-crema-500 transition-colors flex items-center gap-1"
               >
                 {isSearchingMap ? (
-                  <>
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                    <span>Urai...</span>
-                  </>
-                ) : extractGoogleMapsUrlFromInput(mapSearchQuery) || mapSearchQuery.includes('http') ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : isCurator && extractGoogleMapsUrlFromInput(mapSearchQuery) ? (
                   <>
                     <Sparkles className="w-3 h-3 text-crema-400" />
                     <span>Konversi</span>
@@ -961,32 +959,24 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
               </button>
             </form>
 
-            {/* Scan Visible Area POI Button */}
-            <button
-              type="button"
-              onClick={handleScanVisibleArea}
-              disabled={isScanningArea}
-              className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full bg-roast-900 hover:bg-crema-600 disabled:opacity-50 text-canvas-bg font-mono text-[11px] font-bold transition-all shadow-xs shrink-0"
-              title="Pindai semua Kafe, Warkop & Resto di area peta yang sedang tampil"
-            >
-              {isScanningArea ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Radar className="w-3.5 h-3.5 text-crema-300" />}
-              <span>Scan Area Peta Ini</span>
-            </button>
-
-            {/* Batch Sync Button */}
-            {unsyncedCandidates.length > 0 && (
+            {isCurator && (
               <button
                 type="button"
-                onClick={() => {
-                  if (!isCurator && onRequestCuratorAccess) {
-                    onRequestCuratorAccess("Verifikasi PIN Kurator diperlukan untuk melakukan sinkronisasi massal (Batch Sync) kafe Google Maps.");
-                    return;
-                  }
-                  syncBatchMutation.mutate();
-                }}
+                onClick={handleScanVisibleArea}
+                disabled={isScanningArea}
+                className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full bg-roast-900 hover:bg-crema-600 disabled:opacity-50 text-canvas-bg font-mono text-[11px] font-bold transition-all shadow-xs shrink-0"
+              >
+                {isScanningArea ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Radar className="w-3.5 h-3.5 text-crema-300" />}
+                <span>Scan Area</span>
+              </button>
+            )}
+
+            {isCurator && unsyncedCandidates.length > 0 && (
+              <button
+                type="button"
+                onClick={() => syncBatchMutation.mutate()}
                 disabled={syncBatchMutation.isPending}
                 className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full bg-crema-500 hover:bg-crema-600 disabled:opacity-50 text-canvas-surface font-mono text-[11px] font-bold transition-all shadow-xs shrink-0"
-                title="Masukkan 4 titik populer sekaligus ke database CafePulse"
               >
                 {syncBatchMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
                 <span>Batch Sync ({Math.min(4, unsyncedCandidates.length)})</span>
@@ -995,42 +985,43 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
           </div>
         </div>
 
-        {/* Category Filter & Layer Bar (Kafe, Warkop, Resto) */}
-        <div className="pt-2.5 border-t border-canvas-border flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-roast-500 mr-1">Filter Kategori Maps:</span>
-            {(
-              [
-                { id: "ALL", label: "Semua Titik" },
-                { id: "cafe", label: "☕ Kafe & Coffee Shop" },
-                { id: "warkop", label: "🍵 Warkop & Wedangan" },
-                { id: "resto", label: "🍽️ Resto & Kuliner" },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setCategoryFilter(item.id)}
-                className={`px-3 py-1 rounded-full font-mono text-[11px] font-semibold border transition-all ${
-                  categoryFilter === item.id ? "bg-roast-900 text-canvas-bg border-roast-900 shadow-2xs" : "bg-canvas-bg text-roast-700 border-canvas-border hover:border-roast-400"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+        {isCurator && (
+          <div className="pt-2.5 border-t border-canvas-border flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-roast-500 mr-1">Kategori Kandidat:</span>
+              {(
+                [
+                  { id: "ALL", label: "Semua" },
+                  { id: "cafe", label: "Kafe" },
+                  { id: "warkop", label: "Warkop" },
+                  { id: "resto", label: "Resto" },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setCategoryFilter(item.id)}
+                  className={`px-3 py-1 rounded-full font-mono text-[11px] font-semibold border transition-all ${
+                    categoryFilter === item.id ? "bg-roast-900 text-canvas-bg border-roast-900 shadow-2xs" : "bg-canvas-bg text-roast-700 border-canvas-border hover:border-roast-400"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
 
-          <button
-            type="button"
-            onClick={() => setShowOnlyUnsynced((prev) => !prev)}
-            className={`px-3 py-1 rounded-full font-mono text-[10px] font-bold border transition-all flex items-center gap-1.5 ${
-              showOnlyUnsynced ? "bg-rose-500 text-white border-rose-500" : "bg-canvas-bg text-roast-600 border-canvas-border hover:border-rose-400"
-            }`}
-          >
-            <Layers className="w-3 h-3" />
-            <span>{showOnlyUnsynced ? "Menampilkan: Hanya Belum Sync" : "Tampilkan Hanya Belum Sync"}</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => setShowOnlyUnsynced((prev) => !prev)}
+              className={`px-3 py-1 rounded-full font-mono text-[10px] font-bold border transition-all flex items-center gap-1.5 ${
+                showOnlyUnsynced ? "bg-rose-500 text-white border-rose-500" : "bg-canvas-bg text-roast-600 border-canvas-border hover:border-rose-400"
+              }`}
+            >
+              <Layers className="w-3 h-3" />
+              <span>{showOnlyUnsynced ? "Hanya Belum Sync" : "Semua Pin"}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Sync Notification & Error Banners */}
