@@ -35,6 +35,9 @@
   --color-crema-50: #FFF6EE;
 
   /* Aliases for clean semantic use */
+  --color-canvas-elevated: #EFE8E1;
+  --color-status-green: #10B981;
+  --color-status-red: #DC2626;
   --color-accent-caramel: #C86237;
   --color-accent-amber: #D97706;
   --color-accent-blue: #0284C7;

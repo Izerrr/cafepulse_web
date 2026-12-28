@@ -141,6 +141,7 @@ export default function AdminQueueTab({
   ) => {
     const trimmed = rawUrl.trim();
     if (!trimmed) return;
+    setInputMode('single');
     setParsingGmaps(true);
     setDataError(null);
     setParsedResult(null);
@@ -150,19 +151,20 @@ export default function AdminQueueTab({
     try {
       const res = await adminApi.parseGmapsUrl(trimmed);
       setParsedResult(res);
-      setAuditForm((prev) => ({
-        ...prev,
-        name: res.candidate.name || prev.name,
-        address: res.candidate.address || prev.address,
-        district: res.candidate.district || prev.district,
+      // Reset cleanly to DEFAULT_AUDIT_FORM so previous cafe data never bleeds into the next parse
+      setAuditForm({
+        ...DEFAULT_AUDIT_FORM,
+        name: res.candidate.name || '',
+        address: res.candidate.address || '',
+        district: res.candidate.district || '',
         latitude: Number.isFinite(res.candidate.latitude)
           ? res.candidate.latitude
-          : prev.latitude,
+          : DEFAULT_AUDIT_FORM.latitude,
         longitude: Number.isFinite(res.candidate.longitude)
           ? res.candidate.longitude
-          : prev.longitude,
-        opening_hours: res.candidate.opening_hours || prev.opening_hours,
-      }));
+          : DEFAULT_AUDIT_FORM.longitude,
+        opening_hours: res.candidate.opening_hours || DEFAULT_AUDIT_FORM.opening_hours,
+      });
       flash('Tautan Google Maps berhasil diurai lewat backend Flask.');
     } catch (err: unknown) {
       setDataError(err instanceof Error ? err.message : 'Gagal mengurai tautan.');
@@ -718,16 +720,28 @@ export default function AdminQueueTab({
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
-                    disabled={savingAuditCafe}
-                    onClick={() => void submitAuditCafe('audited')}
+                    disabled={savingAuditCafe || !auditForm.name.trim() || !auditForm.address.trim()}
+                    onClick={() => {
+                      if (!auditForm.name.trim() || !auditForm.address.trim()) {
+                        setDataError('Nama tempat dan alamat wajib diisi.');
+                        return;
+                      }
+                      void submitAuditCafe('audited');
+                    }}
                     className="rounded-full bg-emerald-600 px-5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
                   >
                     {savingAuditCafe ? 'Menyimpan...' : 'Simpan & Tayangkan Kafe'}
                   </button>
                   <button
                     type="button"
-                    disabled={savingAuditCafe}
-                    onClick={() => void submitAuditCafe('pending')}
+                    disabled={savingAuditCafe || !auditForm.name.trim() || !auditForm.address.trim()}
+                    onClick={() => {
+                      if (!auditForm.name.trim() || !auditForm.address.trim()) {
+                        setDataError('Nama tempat dan alamat wajib diisi.');
+                        return;
+                      }
+                      void submitAuditCafe('pending');
+                    }}
                     className="rounded-full border border-canvas-border bg-white px-4 py-2 text-xs font-semibold text-roast-800 hover:border-crema-500 disabled:opacity-60"
                   >
                     Simpan Draft (Pending)

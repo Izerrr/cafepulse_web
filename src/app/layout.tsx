@@ -3,6 +3,7 @@ import './globals.css';
 import QueryProvider from '@/components/providers/QueryProvider';
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://cafepulse.izerworks.my.id'),
   title: 'cafepulse. — Direktori Ruang Kerja & Kafe Ramah Laptop di Surakarta',
   description:
     'Direktori independen kafe ramah kerja di Surakarta. Dilengkapi data uji kecepatan Wi-Fi, ketersediaan colokan per meja, dan tingkat kebisingan lapangan.',
@@ -21,7 +22,14 @@ export const metadata: Metadata = {
       'Data kurasi kafe ramah kerja di Surakarta. Uji nyata Wi-Fi, colokan, dan tingkat keramaian.',
     url: 'https://cafepulse.izerworks.my.id',
     siteName: 'cafepulse.',
+    locale: 'id_ID',
     type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'cafepulse. — Direktori Kafe & Warkop Solo',
+    description:
+      'Cek kecepatan Wi-Fi, colokan, jam buka, dan keramaian kafe di Surakarta sebelum berangkat.',
   },
 };
 

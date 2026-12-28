@@ -275,7 +275,7 @@ export default function AdminDashboardPage() {
           </div>
 
           <p className="text-xs text-roast-600 leading-relaxed">
-            Masuk dengan email dan password admin yang dikonfigurasi pada environment backend Flask (`ADMIN_EMAIL` &amp; `ADMIN_PASSWORD_HASH`).
+            Masuk dengan email dan password admin yang dikonfigurasi pada environment backend Flask (ADMIN_EMAIL &amp; ADMIN_PASSWORD_HASH).
           </p>
 
           <form onSubmit={handleLogin} className="space-y-4">

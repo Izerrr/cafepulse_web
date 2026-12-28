@@ -39,15 +39,18 @@ const CAFE_FIELDS: FieldSpec[] = [
   { key: 'smoking_area', label: 'Smoking Area', hints: ['smoking', 'rokok', 'merokok'] },
   { key: 'parking_info', label: 'Info Parkir', hints: ['parkir', 'parking'] },
   { key: 'has_live_music', label: 'Live Music?', hints: ['live music', 'musik'] },
-  { key: 'air_conditioned', label: 'AC?', hints: ['ac', 'air_con'] },
-  { key: 'has_outdoor', label: 'Outdoor?', hints: ['outdoor', 'luar'] },
+  { key: 'live_music_schedule', label: 'Jadwal Live Music', hints: ['jadwal live', 'schedule', 'jadwal musik'] },
+  { key: 'crowd_density', label: 'Keramaian Awal', hints: ['keramaian', 'crowd', 'kondisi ramai'] },
+  { key: 'air_conditioned', label: 'AC?', hints: ['ada ac', 'ruangan ac', 'ber-ac', 'air_con', 'air conditioned'] },
+  { key: 'has_outdoor', label: 'Outdoor?', hints: ['area outdoor', 'outdoor', 'luar'] },
   { key: 'has_prayer_room', label: 'Mushola?', hints: ['mushola', 'prayer', 'masjid'] },
-  { key: 'latitude', label: 'Latitude', hints: ['lat', 'latitude'] },
-  { key: 'longitude', label: 'Longitude', hints: ['lng', 'lon', 'longitude'] },
+  { key: 'google_place_id', label: 'Google Place ID', hints: ['place_id', 'place id'] },
+  { key: 'latitude', label: 'Latitude', hints: ['latitude', 'lat '] },
+  { key: 'longitude', label: 'Longitude', hints: ['longitude', 'lng', 'lon'] },
 ];
 
 const REVIEW_FIELDS: FieldSpec[] = [
-  { key: 'cafe_name', label: 'Nama Kafe / Warkop', required: true, hints: ['kafe', 'cafe', 'tempat', 'nama kafe', 'nama tempat'] },
+  { key: 'cafe_name', label: 'Nama Kafe / Warkop', required: true, hints: ['nama kafe', 'nama tempat', 'kafe', 'cafe', 'tempat'] },
   { key: 'maps_url', label: 'Link Google Maps', hints: ['maps', 'link', 'url', 'tautan', 'gmaps'] },
   { key: 'reviewer_name', label: 'Nama Pengulas', hints: ['nama kamu', 'reviewer', 'pengulas', 'nama'] },
   { key: 'rating', label: 'Rating (1–5)', required: true, hints: ['rating', 'bintang', 'skor', 'nilai'] },
@@ -58,19 +61,24 @@ const REVIEW_FIELDS: FieldSpec[] = [
 
 function autoDetectMap(headers: string[], fields: FieldSpec[]): Record<string, string> {
   const result: Record<string, string> = {};
-  const lowerHeaders = headers.map((h) => ({ raw: h, low: h.toLowerCase() }));
+  const usedHeaders = new Set<string>();
+  const lowerHeaders = headers.map((h) => ({ raw: h, low: h.toLowerCase().trim() }));
 
   for (const field of fields) {
-    const exact = lowerHeaders.find((h) => h.low === field.key.toLowerCase());
+    const exact = lowerHeaders.find(
+      (h) => !usedHeaders.has(h.raw) && h.low === field.key.toLowerCase()
+    );
     if (exact) {
       result[field.key] = exact.raw;
+      usedHeaders.add(exact.raw);
       continue;
     }
-    const matched = lowerHeaders.find((h) =>
-      field.hints.some((hint) => h.low.includes(hint))
+    const matched = lowerHeaders.find(
+      (h) => !usedHeaders.has(h.raw) && field.hints.some((hint) => h.low.includes(hint))
     );
     if (matched) {
       result[field.key] = matched.raw;
+      usedHeaders.add(matched.raw);
     }
   }
   return result;

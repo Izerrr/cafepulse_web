@@ -29,7 +29,11 @@ export default function CrowdPulseBar({
   compact = false,
 }: CrowdPulseBarProps) {
   const queryClient = useQueryClient();
-  const [pulse, setPulse] = useState<LivePulse | null>(initialPulse);
+  const [localPulse, setLocalPulse] = useState<LivePulse | null>(null);
+  const pulse =
+    localPulse && (!initialPulse || localPulse.last_reported_at >= initialPulse.last_reported_at)
+      ? localPulse
+      : initialPulse;
   const [submitting, setSubmitting] = useState<CrowdDensity | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
@@ -40,9 +44,10 @@ export default function CrowdPulseBar({
     setIsError(false);
     try {
       const res = await api.submitCrowdPulse(cafeId, status);
-      if (res.live_pulse) setPulse(res.live_pulse);
+      if (res.live_pulse) setLocalPulse(res.live_pulse);
       setFeedback(`Dilaporkan: ${STATUS_LABEL[status]}`);
       queryClient.invalidateQueries({ queryKey: ['cafes'] });
+      queryClient.invalidateQueries({ queryKey: ['cafe-detail', cafeId] });
     } catch (err: unknown) {
       setIsError(true);
       setFeedback(err instanceof Error ? err.message : 'Gagal mengirim laporan.');

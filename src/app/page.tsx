@@ -3,7 +3,7 @@
 import React, { useState, useRef, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
-import { api, isCafeOpenNow } from '@/lib/api';
+import { api, isCafeLateNightOr24h, isCafeOpenNow } from '@/lib/api';
 import {
   Cafe,
   CafeCluster,
@@ -70,6 +70,7 @@ export default function HomePage() {
   const [filters, setFilters] = useState<FilterState>(initialFilters);
   const [currentMood, setCurrentMood] = useState<MoodMode>('ALL');
   const [openNowOnly, setOpenNowOnly] = useState(false);
+  const [lateNightOnly, setLateNightOnly] = useState(false);
   const [wifiFilter, setWifiFilter] = useState<'ALL' | 'HAS_WIFI' | 'NO_WIFI'>('ALL');
   const [liveMusicFilter, setLiveMusicFilter] = useState<'ALL' | 'WITH' | 'WITHOUT'>('ALL');
   const [clusterFilter, setClusterFilter] = useState<'ALL' | CafeCluster>('ALL');
@@ -201,6 +202,12 @@ export default function HomePage() {
     setCurrentMood(mood);
     if (mood === 'ALL') {
       setFilters(initialFilters);
+      setOpenNowOnly(false);
+      setLateNightOnly(false);
+      setWifiFilter('ALL');
+      setLiveMusicFilter('ALL');
+      setClusterFilter('ALL');
+      setPriceFilter('ALL');
     } else if (mood === 'DEEP_WORK') {
       setFilters({
         ...initialFilters,
@@ -246,7 +253,11 @@ export default function HomePage() {
         if (mapped !== filters.crowdDensity) return false;
       }
 
-      if (openNowOnly && isCafeOpenNow(cafe.opening_hours) === false) {
+      if (openNowOnly && isCafeOpenNow(cafe.opening_hours) !== true) {
+        return false;
+      }
+
+      if (lateNightOnly && !isCafeLateNightOr24h(cafe.opening_hours)) {
         return false;
       }
 
@@ -264,7 +275,14 @@ export default function HomePage() {
       if (liveMusicFilter === 'WITH' && !amenities?.has_live_music) return false;
       if (liveMusicFilter === 'WITHOUT' && amenities?.has_live_music) return false;
 
-      if (!amenities) return true;
+      const requiresAmenity =
+        filters.minWifiSpeed > 0 ||
+        filters.plugScore !== 'ALL' ||
+        filters.noiseLevel !== 'ALL' ||
+        filters.acOnly ||
+        filters.outdoorOnly ||
+        filters.prayerRoomOnly;
+      if (!amenities) return !requiresAmenity;
 
       if (filters.minWifiSpeed > 0 && (amenities.has_wifi === false || amenities.wifi_speed_mbps < filters.minWifiSpeed)) {
         return false;
@@ -281,7 +299,29 @@ export default function HomePage() {
 
       return true;
     });
-  }, [allCafes, filters, currentMood, bookmarkedIds, openNowOnly, wifiFilter, liveMusicFilter, clusterFilter, priceFilter]);
+  }, [allCafes, filters, currentMood, bookmarkedIds, openNowOnly, lateNightOnly, wifiFilter, liveMusicFilter, clusterFilter, priceFilter]);
+
+  const hasExtraFilters =
+    openNowOnly ||
+    lateNightOnly ||
+    wifiFilter !== 'ALL' ||
+    liveMusicFilter !== 'ALL' ||
+    clusterFilter !== 'ALL' ||
+    priceFilter !== 'ALL' ||
+    currentMood !== 'ALL';
+
+  const resetAllFilters = () => {
+    setFilters(initialFilters);
+    setCurrentMood('ALL');
+    setOpenNowOnly(false);
+    setLateNightOnly(false);
+    setWifiFilter('ALL');
+    setLiveMusicFilter('ALL');
+    setClusterFilter('ALL');
+    setPriceFilter('ALL');
+  };
+
+  const reviewsEnabled = publicSettings?.public_reviews_enabled !== false;
 
   const maintenanceBanner = publicSettings?.maintenance_banner?.trim() || '';
   const heroAnnouncement = publicSettings?.hero_announcement?.trim() || '';
@@ -328,16 +368,9 @@ export default function HomePage() {
         <FilterBar
           filters={filters}
           onChange={setFilters}
-          onReset={() => {
-            setFilters(initialFilters);
-            setCurrentMood('ALL');
-            setOpenNowOnly(false);
-            setWifiFilter('ALL');
-            setLiveMusicFilter('ALL');
-            setClusterFilter('ALL');
-            setPriceFilter('ALL');
-          }}
+          onReset={resetAllFilters}
           totalResults={filteredCafes.length}
+          hasExtraFilters={hasExtraFilters}
         />
 
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
@@ -359,6 +392,18 @@ export default function HomePage() {
               >
                 <Clock className="h-3 w-3" />
                 <span>Buka sekarang</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setLateNightOnly((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                  lateNightOnly
+                    ? 'border-roast-900 bg-roast-900 text-white'
+                    : 'border-canvas-border bg-white text-roast-600 hover:border-canvas-border-hover'
+                }`}
+              >
+                <span>24 Jam / Malam</span>
               </button>
 
               <select
@@ -558,11 +603,7 @@ export default function HomePage() {
                       <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
                         <button
                           type="button"
-                          onClick={() => {
-                            setFilters(initialFilters);
-                            setCurrentMood('ALL');
-                            setOpenNowOnly(false);
-                          }}
+                          onClick={resetAllFilters}
                           className="rounded-full border border-canvas-border bg-white px-4 py-2 text-xs font-semibold text-roast-900 hover:border-canvas-border-hover transition-colors"
                         >
                           Reset Filter
@@ -584,7 +625,7 @@ export default function HomePage() {
                           cafe={cafe}
                           onExplore={handleSelectCafe}
                           onEdit={handleRequestEdit}
-                          onReview={(c) => setReviewingCafe(c)}
+                          onReview={reviewsEnabled ? (c) => setReviewingCafe(c) : undefined}
                           isBookmarked={isBookmarked(cafe.id)}
                           onToggleBookmark={toggleBookmark}
                           isCurator={isCurator}
@@ -606,10 +647,14 @@ export default function HomePage() {
           setSelectedCafe(null);
           handleRequestEdit(cafe);
         }}
-        onReview={(cafe) => {
-          setSelectedCafe(null);
-          setReviewingCafe(cafe);
-        }}
+        onReview={
+          reviewsEnabled
+            ? (cafe) => {
+                setSelectedCafe(null);
+                setReviewingCafe(cafe);
+              }
+            : undefined
+        }
         isCurator={isCurator}
       />
 

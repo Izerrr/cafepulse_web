@@ -13,6 +13,15 @@ import {
 import { Cafe } from '@/types/cafe';
 import CrowdPulseBar from '@/components/cafes/CrowdPulseBar';
 import {
+  CROWD_LABELS,
+  PARKING_INFO_LABELS,
+  PRICE_TIER_LABELS,
+  SEATING_TYPE_LABELS,
+  SMOKING_AREA_LABELS,
+  WIFI_POLICY_LABELS,
+  formatEnumLabel,
+} from '@/lib/labels';
+import {
   X,
   MapPin,
   Clock,
@@ -233,7 +242,7 @@ export default function CafeDetailModal({
               type="button"
               onClick={onClose}
               aria-label="Tutup detail kafe"
-              className="flex h-7 w-7 items-center justify-center rounded-full border border-canvas-border bg-white text-roast-400 transition-colors hover:text-roast-900 hover:border-canvas-border-hover"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-canvas-border bg-white text-roast-400 transition-colors hover:text-roast-900 hover:border-canvas-border-hover"
             >
               <X className="h-4 w-4" />
             </button>
@@ -241,7 +250,7 @@ export default function CafeDetailModal({
         </div>
 
         <div className="overflow-y-auto overscroll-contain p-6 space-y-6">
-          <CrowdPulseBar cafeId={currentCafe.id} initialPulse={currentCafe.live_pulse} />
+          <CrowdPulseBar key={currentCafe.id} cafeId={currentCafe.id} initialPulse={currentCafe.live_pulse} />
 
           <div className="rounded-xl border border-canvas-border bg-canvas-surface p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -256,9 +265,9 @@ export default function CafeDetailModal({
                     </span>
                   )}
                 </div>
-                <h1 id="cafe-detail-title" className="mt-1 text-2xl font-extrabold tracking-tight text-roast-900">
+                <h2 id="cafe-detail-title" className="mt-1 text-2xl font-extrabold tracking-tight text-roast-900">
                   {currentCafe.name}
-                </h1>
+                </h2>
               </div>
 
               <div
@@ -309,18 +318,34 @@ export default function CafeDetailModal({
                   <Wifi className="h-3.5 w-3.5 text-accent-blue" />
                 </div>
                 <div className="mt-2 text-2xl font-bold font-mono text-roast-900">
-                  {amenities?.wifi_speed_mbps || 0}
-                  <span className="ml-1 text-xs font-normal text-roast-400">Mbps</span>
+                  {amenities?.has_wifi === false ? (
+                    <span className="text-lg">Tanpa Wi-Fi</span>
+                  ) : (
+                    <>
+                      {amenities?.wifi_speed_mbps ?? '-'}
+                      {amenities?.wifi_speed_mbps ? (
+                        <span className="ml-1 text-xs font-normal text-roast-400">Mbps</span>
+                      ) : null}
+                    </>
+                  )}
                 </div>
                 <div className="mt-1 text-xs text-roast-500">
-                  Stabilitas:{' '}
-                  <span className="text-accent-blue font-semibold">
-                    {wifiStability === 'EXCELLENT'
-                      ? 'Sangat Stabil'
-                      : wifiStability === 'FAIR'
-                      ? 'Cukup Stabil'
-                      : 'Kurang Stabil'}
-                  </span>
+                  {amenities?.has_wifi === false ? (
+                    <span>Tidak tersedia Wi-Fi</span>
+                  ) : (
+                    <>
+                      {amenities?.wifi_policy
+                        ? `${formatEnumLabel(WIFI_POLICY_LABELS, amenities.wifi_policy)} · `
+                        : 'Stabilitas: '}
+                      <span className="text-accent-blue font-semibold">
+                        {wifiStability === 'EXCELLENT'
+                          ? 'Sangat Stabil'
+                          : wifiStability === 'FAIR'
+                          ? 'Cukup Stabil'
+                          : 'Kurang Stabil'}
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -391,7 +416,7 @@ export default function CafeDetailModal({
                 }`}
               >
                 <span>🌿</span>
-                <span>Area Terbuka / Merokok</span>
+                <span>Area Outdoor</span>
               </div>
 
               <div
@@ -404,6 +429,44 @@ export default function CafeDetailModal({
                 <span>🕌</span>
                 <span>Mushola Tersedia</span>
               </div>
+
+              {amenities?.smoking_area && (
+                <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
+                  <span>🚬</span>
+                  <span>{formatEnumLabel(SMOKING_AREA_LABELS, amenities.smoking_area)}</span>
+                </div>
+              )}
+
+              {amenities?.parking_info && (
+                <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
+                  <span>🅿️</span>
+                  <span>{formatEnumLabel(PARKING_INFO_LABELS, amenities.parking_info)}</span>
+                </div>
+              )}
+
+              {amenities?.seating_type && (
+                <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
+                  <span>🪑</span>
+                  <span>Duduk: {formatEnumLabel(SEATING_TYPE_LABELS, amenities.seating_type)}</span>
+                </div>
+              )}
+
+              {amenities?.price_tier && (
+                <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
+                  <span>☕</span>
+                  <span>{formatEnumLabel(PRICE_TIER_LABELS, amenities.price_tier)}</span>
+                </div>
+              )}
+
+              {amenities?.has_live_music && (
+                <div className="flex items-center gap-2 rounded-xl border border-crema-200 bg-crema-50 p-3 text-crema-800 font-medium sm:col-span-3">
+                  <span>🎵</span>
+                  <span>
+                    Live music
+                    {amenities.live_music_schedule ? ` · ${amenities.live_music_schedule}` : ''}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -480,7 +543,9 @@ export default function CafeDetailModal({
                             {rev.verified_wifi_speed} Mbps
                           </span>
                         )}
-                        {rev.verified_crowd && <span>Keramaian: {rev.verified_crowd}</span>}
+                        {rev.verified_crowd && (
+                          <span>Keramaian: {formatEnumLabel(CROWD_LABELS, rev.verified_crowd)}</span>
+                        )}
                       </div>
                     </div>
 

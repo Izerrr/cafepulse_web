@@ -19,9 +19,7 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({ cafe, onClose })
   const [rating, setRating] = useState<number>(5);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [comment, setComment] = useState('');
-  const [testedWifiSpeed, setTestedWifiSpeed] = useState<string>(
-    cafe?.amenities?.wifi_speed_mbps ? String(cafe.amenities.wifi_speed_mbps) : '50'
-  );
+  const [testedWifiSpeed, setTestedWifiSpeed] = useState<string>('');
   const [crowdStatus, setCrowdStatus] = useState<CrowdDensity>(
     cafe ? normalizeCrowdDensity(cafe.crowd_density) : 'MODERATE'
   );
@@ -29,22 +27,29 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({ cafe, onClose })
 
   useEffect(() => {
     if (!cafe) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [cafe, onClose]);
 
   const mutation = useMutation({
     mutationFn: async () => {
       if (!cafe) throw new Error('Kafe tidak ditemukan.');
-      const parsedWifi = Number(testedWifiSpeed);
+      const trimmedWifi = testedWifiSpeed.trim();
+      const parsedWifi = trimmedWifi ? Number(trimmedWifi) : NaN;
       return api.submitReview(cafe.id, {
         reviewer_name: userName.trim() || 'Pengunjung CafePulse',
         rating,
         comment: comment.trim(),
-        verified_wifi_speed: !Number.isNaN(parsedWifi) && parsedWifi > 0 ? parsedWifi : undefined,
+        verified_wifi_speed:
+          trimmedWifi && !Number.isNaN(parsedWifi) && parsedWifi >= 0 ? parsedWifi : undefined,
         verified_crowd: crowdStatus,
       });
     },

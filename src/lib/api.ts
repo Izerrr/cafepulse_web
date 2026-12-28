@@ -24,7 +24,6 @@ const PRIMARY_API_URL =
   process.env.NEXT_PUBLIC_API_URL || 'https://api.cafepulse.izerworks.my.id';
 const FALLBACK_API_URL = 'https://cafepulse-api.vercel.app';
 
-const LOCAL_REVIEWS_KEY = 'cafepulse_community_reviews_v1';
 const ADMIN_TOKEN_KEY = 'cafepulse_admin_jwt';
 
 export function getAdminToken(): string | null {
@@ -54,13 +53,43 @@ export function clearAdminToken() {
   }
 }
 
+export function isCafeLateNightOr24h(openingHours?: string | null): boolean {
+  if (!openingHours) return false;
+  const raw = openingHours.trim().toLowerCase();
+  if (
+    raw.includes('24 jam') ||
+    raw.includes('24jam') ||
+    raw.includes('24/7') ||
+    raw.includes('24h') ||
+    raw.includes('open 24 hours') ||
+    raw.includes('dini hari') ||
+    raw.includes('24:00')
+  ) {
+    return true;
+  }
+  const match = raw.match(/(\d{1,2})[.:](\d{2})\s*(?:-|–|—|s\/d|sd|to)\s*(\d{1,2})[.:](\d{2})/);
+  if (!match) return false;
+  const startH = Number(match[1]);
+  const endH = Number(match[3]);
+  // Overnight (e.g. 17:00 - 02:30) or closes at midnight/early morning
+  return endH < startH || endH === 0 || (endH >= 1 && endH <= 4);
+}
+
 export function isCafeOpenNow(openingHours?: string | null): boolean | null {
   if (!openingHours) return null;
   const raw = openingHours.trim().toLowerCase();
-  if (raw.includes('24 jam') || raw.includes('24/7') || raw.includes('24h')) {
+  if (
+    raw.includes('24 jam') ||
+    raw.includes('24jam') ||
+    raw.includes('24/7') ||
+    raw.includes('24h') ||
+    raw.includes('open 24 hours')
+  ) {
     return true;
   }
-  const match = raw.match(/(\d{1,2})[.:](\d{2})\s*[-–—]\s*(\d{1,2})[.:](\d{2})/);
+  if (raw.includes('tutup')) return null;
+
+  const match = raw.match(/(\d{1,2})[.:](\d{2})\s*(?:-|–|—|s\/d|sd|to)\s*(\d{1,2})[.:](\d{2})/);
   if (!match) return null;
 
   const startMins = Number(match[1]) * 60 + Number(match[2]);
@@ -74,7 +103,7 @@ export function isCafeOpenNow(openingHours?: string | null): boolean | null {
   if (endMins > startMins) {
     return nowMins >= startMins && nowMins <= endMins;
   }
-  // Overnight schedule (e.g. 17:00 - 02:00)
+  // Overnight schedule (e.g. 17:00 - 02:30)
   return nowMins >= startMins || nowMins <= endMins;
 }
 
@@ -84,8 +113,9 @@ export function getGoogleMapsPlaceUrl(cafe: {
   latitude: number;
   longitude: number;
 }): string {
-  if (cafe.google_maps_url && cafe.google_maps_url.trim()) {
-    return cafe.google_maps_url.trim();
+  const rawUrl = (cafe.google_maps_url || '').trim();
+  if (rawUrl && (rawUrl.startsWith('https://') || rawUrl.startsWith('http://'))) {
+    return rawUrl;
   }
   const pid = (cafe.google_place_id || '').trim();
   if (pid.startsWith('ChIJ')) {
@@ -263,32 +293,6 @@ export function isPlaceAlreadySynced(
 }
 
 export const CURATED_SOLO_PLACES: MapsPlaceCandidate[] = [];
-
-export function getLocalReviews(cafeId: number): CafeReview[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(LOCAL_REVIEWS_KEY);
-    if (!raw) return [];
-    const parsed: Record<number, CafeReview[]> = JSON.parse(raw);
-    return parsed[cafeId] || [];
-  } catch {
-    return [];
-  }
-}
-
-export function deleteLocalReview(cafeId: number, reviewId: number) {
-  if (typeof window === 'undefined') return;
-  try {
-    const raw = localStorage.getItem(LOCAL_REVIEWS_KEY);
-    if (!raw) return;
-    const parsed: Record<number, CafeReview[]> = JSON.parse(raw);
-    if (!parsed[cafeId]) return;
-    parsed[cafeId] = parsed[cafeId].filter((r) => r.id !== reviewId);
-    localStorage.setItem(LOCAL_REVIEWS_KEY, JSON.stringify(parsed));
-  } catch {
-    // ignore storage errors
-  }
-}
 
 class ApiClientError extends Error {
   status: number;

@@ -221,6 +221,9 @@ export default function OnlinesHero({
           className="mb-6 z-10"
         >
           <button
+            type="button"
+            role="switch"
+            aria-checked={isFocusMode}
             onClick={toggleFocus}
             className="onlines-switch-pill cursor-pointer hover:shadow-md transition-all active:scale-95"
             title="Pilih antara suasana tenang untuk fokus atau semua kafe"

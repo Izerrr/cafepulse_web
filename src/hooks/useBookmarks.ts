@@ -31,14 +31,16 @@ export function useBookmarks() {
   const raw = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   let bookmarkedIds: number[] = [];
   try {
-    bookmarkedIds = JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    bookmarkedIds = Array.isArray(parsed) ? parsed.filter((n): n is number => typeof n === 'number') : [];
   } catch {
     bookmarkedIds = [];
   }
 
   const toggleBookmark = (id: number) => {
     try {
-      const current: number[] = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      const current: number[] = Array.isArray(parsed) ? parsed.filter((n): n is number => typeof n === 'number') : [];
       const updated = current.includes(id)
         ? current.filter((item) => item !== id)
         : [...current, id];

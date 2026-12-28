@@ -446,7 +446,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
             white-space: nowrap;
             transform: translate(-50%, -50%);
           ">
-            <span>📍 ${candidate.name}</span>
+            <span>📍 ${escapeHtml(candidate.name)}</span>
             <span style="background: rgba(234,67,53,0.16); color: #C5221F; padding: 1px 6px; border-radius: 99px; font-size: 9px;">+Sync</span>
           </div>
         `,
@@ -469,10 +469,10 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
             </span>
           </div>
           <h4 style="font-size: 14px; font-weight: 800; color: #1E1714; margin: 0 0 4px 0; line-height: 1.25;">
-            ${candidate.name}
+            ${escapeHtml(candidate.name)}
           </h4>
           <p style="font-size: 11px; color: #68554B; margin: 0 0 8px 0; line-height: 1.35;">
-            ${candidate.address}
+            ${escapeHtml(candidate.address)}
           </p>
           <div style="background: rgba(234,67,53,0.06); border: 1px solid rgba(234,67,53,0.2); padding: 6px 8px; border-radius: 10px; margin-bottom: 8px; font-size: 11px; color: #52423A; line-height: 1.3;">
             Titik terdeteksi dari peta Solo. Audit spesifikasi WFC terlebih dahulu sebelum menyimpan ke database:
@@ -628,7 +628,12 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
         const lat = cafe.latitude ?? -7.565;
         const lng = cafe.longitude ?? 110.825;
         const isSelected = selectedCafe?.id === cafe.id;
-        const wifiSpeed = cafe.amenities?.wifi_speed_mbps || 50;
+        const hasWifiPin = cafe.amenities?.has_wifi !== false;
+        const wifiPinText = hasWifiPin
+          ? cafe.amenities?.wifi_speed_mbps
+            ? `${cafe.amenities.wifi_speed_mbps}Mbps`
+            : "Wi-Fi"
+          : "No Wi-Fi";
 
         const normalizedDensity = normalizeCrowdDensity(cafe.crowd_density);
         const badgeColor = normalizedDensity === "LOW" ? "#2A7B52" : normalizedDensity === "MODERATE" ? "#D07D2B" : "#C43B3B";
@@ -659,8 +664,8 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
               transition: all 0.2s ease;
             ">
               <span style="width: 8px; height: 8px; border-radius: 999px; background: ${badgeColor}; display: inline-block;"></span>
-              <span>☕ ${cafe.name}</span>
-              <span style="opacity: 0.85; font-size: 10px;">${wifiSpeed}Mbps</span>
+              <span>☕ ${escapeHtml(cafe.name)}</span>
+              <span style="opacity: 0.85; font-size: 10px;">${wifiPinText}</span>
             </div>
           `,
           iconSize: [140, 32],
@@ -790,7 +795,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
             white-space: nowrap;
             transform: translate(-50%, -50%) scale(${isSelected ? "1.1" : "1"});
           ">
-            <span>📍 ${cand.name}</span>
+            <span>📍 ${escapeHtml(cand.name)}</span>
             <span style="background: ${isSelected ? "rgba(255,255,255,0.22)" : "rgba(234,67,53,0.14)"}; padding: 1px 6px; border-radius: 99px; font-size: 9px;">+Sync</span>
           </div>
         `,
@@ -800,37 +805,53 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
 
       const marker = L.marker([cand.latitude, cand.longitude], { icon });
 
-      // Direct interactive popup on the pointer
-      const candPopupHtml = `
-        <div id="popup-cand-${cand.id}" style="font-family: inherit; min-width: 240px; max-width: 280px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
+      // Direct DOM popup binding so buttons never duplicate listeners on reopen
+      const candPopupEl = document.createElement("div");
+      candPopupEl.id = `popup-cand-${cand.id}`;
+      candPopupEl.style.cssText = "font-family: inherit; min-width: 240px; max-width: 280px;";
+      candPopupEl.innerHTML = `
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding-right: 26px;">
             <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #EA4335; background: rgba(234,67,53,0.12); padding: 2px 8px; border-radius: 99px;">
               ${catLabel}
             </span>
             ${cand.rating ? `<span style="font-size: 11px; font-weight: 700; color: #D97706;">★ ${cand.rating.toFixed(1)}</span>` : ""}
           </div>
           <h4 style="font-size: 14px; font-weight: 800; color: #1E1714; margin: 0 0 4px 0; line-height: 1.25;">
-            ${cand.name}
+            ${escapeHtml(cand.name)}
           </h4>
           <p style="font-size: 11px; color: #68554B; margin: 0 0 8px 0; line-height: 1.35;">
-            ${cand.address}
+            ${escapeHtml(cand.address)}
           </p>
           <div style="background: rgba(234,67,53,0.06); border: 1px solid rgba(234,67,53,0.2); padding: 6px 8px; border-radius: 10px; margin-bottom: 8px; font-size: 11px; color: #52423A; line-height: 1.3;">
-            Terdeteksi di peta Solo. Audit spesifikasi WFC (Wi-Fi, colokan, AC, mushola) atau sinkronkan langsung ke database:
+            Terdeteksi di peta Solo. Audit spesifikasi WFC atau sinkronkan ke database:
           </div>
-          <button class="btn-audit-cand" style="width: 100%; background: #C86237; color: #FFFDF9; border: none; padding: 7px 12px; border-radius: 99px; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; margin-bottom: 5px;">
+          <button type="button" class="btn-audit-cand" style="width: 100%; background: #C86237; color: #FFFDF9; border: none; padding: 7px 12px; border-radius: 99px; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; margin-bottom: 5px;">
             🛡️ Audit &amp; Tambah ke Database
           </button>
-          <button class="btn-sync-cand" style="width: 100%; background: #1E1714; color: #FFFDF9; border: none; padding: 6px 12px; border-radius: 99px; font-size: 10px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; margin-bottom: 6px;">
+          <button type="button" class="btn-sync-cand" style="width: 100%; background: #1E1714; color: #FFFDF9; border: none; padding: 6px 12px; border-radius: 99px; font-size: 10px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; margin-bottom: 6px;">
             ⚡ Quick Sync (Default)
           </button>
           <a href="${gmapsPlaceUrl}" target="_blank" rel="noopener noreferrer" style="display: flex; align-items: center; justify-content: center; gap: 4px; padding: 5px; border-radius: 99px; border: 1px solid rgba(45,30,20,0.12); color: #251D18; font-size: 10px; font-weight: 700; text-decoration: none; background: #F5EFEB;">
             <span>🗺️ Buka di Google Maps</span>
           </a>
-        </div>
       `;
 
-      marker.bindPopup(candPopupHtml, {
+      const auditBtn = candPopupEl.querySelector(".btn-audit-cand");
+      if (auditBtn) {
+        L.DomEvent.on(auditBtn as HTMLElement, "click", (e) => {
+          L.DomEvent.stop(e);
+          handleTriggerAuditRef.current(cand);
+        });
+      }
+      const syncBtn = candPopupEl.querySelector(".btn-sync-cand");
+      if (syncBtn) {
+        L.DomEvent.on(syncBtn as HTMLElement, "click", (e) => {
+          L.DomEvent.stop(e);
+          handleTriggerQuickSyncRef.current(cand);
+        });
+      }
+
+      marker.bindPopup(candPopupEl, {
         maxWidth: 295,
         className: "cafepulse-custom-popup",
         offset: [0, -10],
@@ -839,32 +860,17 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
       marker.on("popupopen", () => {
         setSelectedCafe(null);
         setSelectedCandidate(cand);
-        setTimeout(() => {
-          const container = document.getElementById(`popup-cand-${cand.id}`);
-          if (container) {
-            const auditBtn = container.querySelector(".btn-audit-cand");
-            auditBtn?.addEventListener("click", (e) => {
-              e.stopPropagation();
-              handleTriggerAudit(cand);
-            });
-            const syncBtn = container.querySelector(".btn-sync-cand");
-            syncBtn?.addEventListener("click", (e) => {
-              e.stopPropagation();
-              handleTriggerQuickSync(cand);
-            });
-          }
-        }, 50);
       });
 
       marker.on("click", () => {
         setSelectedCafe(null);
         setSelectedCandidate(cand);
-        map.flyTo([cand.latitude, cand.longitude], 16, { duration: 0.6 });
+        map.panTo([cand.latitude, cand.longitude], { animate: true, duration: 0.4 });
       });
 
       marker.addTo(layerGroup);
     });
-  }, [mapEngine, cafes, unsyncedCandidates, showOnlyUnsynced]);
+  }, [mapEngine, cafes, unsyncedCandidates, showOnlyUnsynced, selectedCafe?.id, selectedCandidate?.id]);
 
   // Update Markers for Native Google Maps Engine (if API Key provided)
   useEffect(() => {
@@ -966,6 +972,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                   if (!isCurator) return;
                   const pasted = e.clipboardData.getData('text');
                   if (extractGoogleMapsUrlFromInput(pasted)) {
+                    e.preventDefault();
                     setMapSearchQuery(pasted);
                     handleSearchMaps(undefined, pasted);
                   }
@@ -1140,7 +1147,13 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                   <span className="font-mono text-[10px] text-roast-500 uppercase block">Kecepatan Wi-Fi</span>
                   <div className="flex items-center gap-1.5 mt-1">
                     <Wifi className="w-4 h-4 text-crema-500" />
-                    <span className="font-mono text-sm font-bold text-roast-900">{selectedCafe.amenities?.wifi_speed_mbps || 50} Mbps</span>
+                    <span className="font-mono text-sm font-bold text-roast-900">
+                      {selectedCafe.amenities?.has_wifi === false
+                        ? 'Tanpa Wi-Fi'
+                        : selectedCafe.amenities?.wifi_speed_mbps
+                        ? `${selectedCafe.amenities.wifi_speed_mbps} Mbps`
+                        : 'Belum diuji'}
+                    </span>
                   </div>
                 </div>
 
@@ -1172,7 +1185,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-roast-500">Koordinat Google Maps</span>
+                  <span className="text-roast-500">Koordinat Lokasi</span>
                   <span className="font-mono text-[11px] text-roast-600">
                     {selectedCafe.latitude?.toFixed(4)}, {selectedCafe.longitude?.toFixed(4)}
                   </span>
@@ -1298,8 +1311,8 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
           ) : (
             <div className="my-auto text-center py-8 space-y-2">
               <Navigation className="w-8 h-8 text-crema-500 mx-auto" />
-              <h4 className="text-sm font-bold text-roast-900">Pilih Kafe di Peta Google</h4>
-              <p className="text-xs text-roast-500 max-w-xs mx-auto">Klik pointer kafe mana saja untuk melihat info &amp; rute, atau klik titik mana pun di peta untuk mengaudit kafe baru.</p>
+              <h4 className="text-sm font-bold text-roast-900">Pilih Kafe di Peta</h4>
+              <p className="text-xs text-roast-500 max-w-xs mx-auto">Klik pointer kafe mana saja untuk melihat info, status keramaian, &amp; rute.</p>
             </div>
           )}
 

@@ -38,11 +38,11 @@ function AdminEditDrawerContent({
     has_wifi: am?.has_wifi !== false,
     wifi_speed_mbps: am?.wifi_speed_mbps ?? 0,
     wifi_stability: (am?.wifi_stability as string) || 'FAIR',
-    wifi_policy: (am?.wifi_policy || 'FREE') as string,
+    wifi_policy: (am?.wifi_policy || '') as string,
     plug_score: (am?.plug_score as string) || 'LIMITED',
     noise_level: (am?.noise_level as string) || 'MODERATE',
-    seating_type: (am?.seating_type || 'MIXED') as string,
-    price_tier: (am?.price_tier || 'MID') as string,
+    seating_type: (am?.seating_type || '') as string,
+    price_tier: (am?.price_tier || '') as string,
     has_live_music: Boolean(am?.has_live_music),
     live_music_schedule: am?.live_music_schedule || '',
     smoking_area: am?.smoking_area || '',
@@ -70,12 +70,19 @@ function AdminEditDrawerContent({
     setSaving(true);
     setErrorMsg(null);
     try {
+      const parsedLat = Number(form.latitude);
+      const parsedLng = Number(form.longitude);
+      if (!form.latitude.trim() || !form.longitude.trim() || !Number.isFinite(parsedLat) || !Number.isFinite(parsedLng)) {
+        setErrorMsg('Latitude dan Longitude harus angka valid.');
+        setSaving(false);
+        return;
+      }
       await adminApi.updateCafe(cafe.id, {
         name: form.name.trim(),
         address: form.address.trim(),
         district: form.district.trim() || null,
-        latitude: Number(form.latitude),
-        longitude: Number(form.longitude),
+        latitude: parsedLat,
+        longitude: parsedLng,
         opening_hours: form.opening_hours.trim(),
         cluster: form.cluster,
         crowd_density: form.crowd_density,
@@ -85,11 +92,11 @@ function AdminEditDrawerContent({
           has_wifi: form.has_wifi,
           wifi_speed_mbps: form.has_wifi ? Number(form.wifi_speed_mbps) || 0 : 0,
           wifi_stability: form.wifi_stability,
-          wifi_policy: form.has_wifi ? form.wifi_policy : null,
+          wifi_policy: form.has_wifi ? form.wifi_policy || null : null,
           plug_score: form.plug_score,
           noise_level: form.noise_level,
-          seating_type: form.seating_type,
-          price_tier: form.price_tier,
+          seating_type: form.seating_type || null,
+          price_tier: form.price_tier || null,
           has_live_music: form.has_live_music,
           live_music_schedule: form.has_live_music ? form.live_music_schedule.trim() || null : null,
           smoking_area: form.smoking_area || null,
@@ -273,6 +280,35 @@ function AdminEditDrawerContent({
                 <option value="FULL">Ramai</option>
               </select>
             </label>
+
+            <label className="space-y-1">
+              <span className="font-semibold text-roast-800">Tipe duduk</span>
+              <select
+                value={form.seating_type}
+                onChange={(e) => setForm({ ...form, seating_type: e.target.value })}
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2"
+              >
+                <option value="">Belum dicek</option>
+                <option value="MIXED">Campuran</option>
+                <option value="WOODEN">Meja Kayu</option>
+                <option value="SOFA">Sofa</option>
+                <option value="BAR">Bar</option>
+                <option value="OUTDOOR">Outdoor</option>
+              </select>
+            </label>
+
+            <label className="space-y-1">
+              <span className="font-semibold text-roast-800">Stabilitas Wi-Fi</span>
+              <select
+                value={form.wifi_stability}
+                onChange={(e) => setForm({ ...form, wifi_stability: e.target.value })}
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2"
+              >
+                <option value="EXCELLENT">Sangat Stabil</option>
+                <option value="FAIR">Cukup Stabil</option>
+                <option value="POOR">Kurang Stabil</option>
+              </select>
+            </label>
           </div>
 
           {/* Wi-Fi section */}
@@ -302,6 +338,7 @@ function AdminEditDrawerContent({
                   onChange={(e) => setForm({ ...form, wifi_policy: e.target.value })}
                   className="rounded-lg border border-canvas-border bg-white px-3 py-1.5"
                 >
+                  <option value="">Belum dicek</option>
                   <option value="FREE">Bebas</option>
                   <option value="VOUCHER">Voucher per struk</option>
                   <option value="TIME_LIMITED">Batas durasi</option>

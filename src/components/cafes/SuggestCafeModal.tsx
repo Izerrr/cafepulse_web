@@ -175,7 +175,10 @@ export default function SuggestCafeModal({ isOpen, onClose }: SuggestCafeModalPr
               </button>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={() => {
+                  handleReset();
+                  onClose();
+                }}
                 className="rounded-full bg-roast-900 px-5 py-2 text-xs font-semibold text-white hover:bg-crema-500 transition-colors"
               >
                 Selesai
@@ -258,7 +261,7 @@ export default function SuggestCafeModal({ isOpen, onClose }: SuggestCafeModalPr
               {hasInvalidUrl && (
                 <p className="flex items-center gap-1.5 text-[11px] text-amber-700">
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                  <span>Pastikan link berasal dari `maps.app.goo.gl` atau `google.com/maps`.</span>
+                  <span>Pastikan link berasal dari maps.app.goo.gl atau google.com/maps.</span>
                 </p>
               )}
             </div>

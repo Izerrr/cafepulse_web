@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Suspense } from 'react';
+import { cache, Suspense } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
@@ -22,13 +22,21 @@ import {
   normalizePlugScore,
   normalizeWifiStability,
 } from '@/lib/api';
+import {
+  PARKING_INFO_LABELS,
+  PRICE_TIER_LABELS,
+  SEATING_TYPE_LABELS,
+  SMOKING_AREA_LABELS,
+  WIFI_POLICY_LABELS,
+  formatEnumLabel,
+} from '@/lib/labels';
 import CafeSlugActions from '@/components/cafes/CafeSlugActions';
 
 const PRIMARY_API_URL =
   process.env.NEXT_PUBLIC_API_URL || 'https://api.cafepulse.izerworks.my.id';
 const FALLBACK_API_URL = 'https://cafepulse-api.vercel.app';
 
-async function fetchCafe(slug: string): Promise<Cafe | null> {
+const fetchCafe = cache(async (slug: string): Promise<Cafe | null> => {
   const encoded = encodeURIComponent(slug);
   for (const base of [PRIMARY_API_URL, FALLBACK_API_URL]) {
     try {
@@ -43,7 +51,7 @@ async function fetchCafe(slug: string): Promise<Cafe | null> {
     }
   }
   return null;
-}
+});
 
 export async function generateMetadata({
   params,
@@ -55,14 +63,22 @@ export async function generateMetadata({
   if (!cafe) {
     return { title: 'Kafe tidak ditemukan — CafePulse Solo' };
   }
-  const wifi = cafe.amenities?.wifi_speed_mbps ?? 0;
-  const description = `${cafe.address} · Wi-Fi ${wifi} Mbps · Jam buka ${cafe.opening_hours}. Cek detail tempat kerja dan ulasan pengunjung di CafePulse Solo.`;
+  const wifiPart =
+    cafe.amenities?.has_wifi === false
+      ? 'Tanpa Wi-Fi'
+      : cafe.amenities?.wifi_speed_mbps
+      ? `Wi-Fi ${cafe.amenities.wifi_speed_mbps} Mbps`
+      : 'Info Wi-Fi';
+  const description = `${cafe.address} · ${wifiPart} · Jam buka ${cafe.opening_hours}. Cek detail tempat kerja dan ulasan pengunjung di CafePulse Solo.`;
+  const canonicalUrl = `https://cafepulse.izerworks.my.id/cafe/${encodeURIComponent(slug)}`;
   return {
     title: `${cafe.name} — CafePulse Solo`,
     description,
+    alternates: { canonical: canonicalUrl },
     openGraph: {
       title: `${cafe.name} — Info Wi-Fi & Colokan di Solo`,
       description,
+      url: canonicalUrl,
       type: 'article',
     },
   };
@@ -177,7 +193,9 @@ async function CafeDetailContent({ params }: { params: Promise<{ slug: string }>
             <p className="mt-1.5 text-xl font-bold font-mono text-roast-900">
               {amenities?.has_wifi === false
                 ? 'Tanpa Wi-Fi'
-                : `${amenities?.wifi_speed_mbps ?? 0} Mbps`}
+                : amenities?.wifi_speed_mbps
+                ? `${amenities.wifi_speed_mbps} Mbps`
+                : 'Belum diuji'}
             </p>
             <p className="text-xs text-roast-500">
               {amenities?.has_wifi === false
@@ -188,7 +206,7 @@ async function CafeDetailContent({ params }: { params: Promise<{ slug: string }>
                 ? 'Cukup stabil'
                 : 'Kurang stabil'}
               {amenities?.has_wifi !== false && amenities?.wifi_policy
-                ? ` · ${amenities.wifi_policy}`
+                ? ` · ${formatEnumLabel(WIFI_POLICY_LABELS, amenities.wifi_policy)}`
                 : ''}
             </p>
           </div>
@@ -202,7 +220,9 @@ async function CafeDetailContent({ params }: { params: Promise<{ slug: string }>
               {plugScore === 'PLENTY' ? 'Banyak' : plugScore === 'LIMITED' ? 'Terbatas' : 'Tidak ada'}
             </p>
             <p className="text-xs text-roast-500">
-              {amenities?.seating_type ? `Kursi: ${amenities.seating_type}` : 'Cek posisi meja'}
+              {amenities?.seating_type
+                ? `Kursi: ${formatEnumLabel(SEATING_TYPE_LABELS, amenities.seating_type)}`
+                : 'Cek posisi meja'}
             </p>
           </div>
 
@@ -215,7 +235,9 @@ async function CafeDetailContent({ params }: { params: Promise<{ slug: string }>
               {noiseLevel === 'QUIET' ? 'Tenang' : noiseLevel === 'MODERATE' ? 'Sedang' : 'Ramai'}
             </p>
             <p className="text-xs text-roast-500">
-              {amenities?.price_tier ? `Harga: ${amenities.price_tier}` : 'Info harga belum ada'}
+              {amenities?.price_tier
+                ? formatEnumLabel(PRICE_TIER_LABELS, amenities.price_tier)
+                : 'Info harga belum ada'}
             </p>
           </div>
         </section>
@@ -243,12 +265,12 @@ async function CafeDetailContent({ params }: { params: Promise<{ slug: string }>
           )}
           {amenities?.smoking_area && (
             <span className="rounded-full border border-canvas-border bg-canvas-surface px-3 py-1">
-              Merokok: {amenities.smoking_area}
+              {formatEnumLabel(SMOKING_AREA_LABELS, amenities.smoking_area)}
             </span>
           )}
           {amenities?.parking_info && (
             <span className="rounded-full border border-canvas-border bg-canvas-surface px-3 py-1">
-              Parkir: {amenities.parking_info}
+              {formatEnumLabel(PARKING_INFO_LABELS, amenities.parking_info)}
             </span>
           )}
         </section>

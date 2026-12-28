@@ -16,7 +16,11 @@ export default function TypingCodeBlock({ cafes = [] }: TypingCodeBlockProps) {
   const safeIdx = cafes.length > 0 ? index % cafes.length : 0;
   const current = cafes[safeIdx];
   const currentNote = current
-    ? `Wi-Fi ${current.amenities?.wifi_speed_mbps ?? 0} Mbps · Colokan ${
+    ? `${
+        current.amenities?.has_wifi === false
+          ? 'Tanpa Wi-Fi'
+          : `Wi-Fi ${current.amenities?.wifi_speed_mbps ?? '-'} Mbps`
+      } · Colokan ${
         normalizePlugScore(current.amenities?.plug_score) === 'PLENTY'
           ? 'banyak'
           : normalizePlugScore(current.amenities?.plug_score) === 'LIMITED'

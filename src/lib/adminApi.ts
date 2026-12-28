@@ -132,6 +132,16 @@ class AdminApiError extends Error {
   }
 }
 
+async function fetchWithTimeout(url: string, options?: RequestInit, timeoutMs = 15000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function adminFetch<T>(endpoint: string, options?: RequestInit): Promise<T> {
   const token = getAdminToken();
   const headers: Record<string, string> = {
@@ -145,7 +155,7 @@ async function adminFetch<T>(endpoint: string, options?: RequestInit): Promise<T
   let lastErr: Error | null = null;
   for (const base of [PRIMARY_API_URL, FALLBACK_API_URL]) {
     try {
-      const res = await fetch(`${base}${endpoint}`, { ...options, headers });
+      const res = await fetchWithTimeout(`${base}${endpoint}`, { ...options, headers });
       const body = await res.json().catch(() => null);
       if (!res.ok) {
         const err = new AdminApiError(
@@ -315,11 +325,15 @@ export const adminApi = {
     let lastErr: Error | null = null;
     for (const base of [PRIMARY_API_URL, FALLBACK_API_URL]) {
       try {
-        const res = await fetch(`${base}/api/admin/import/parse`, {
-          method: 'POST',
-          headers,
-          body: formData,
-        });
+        const res = await fetchWithTimeout(
+          `${base}/api/admin/import/parse`,
+          {
+            method: 'POST',
+            headers,
+            body: formData,
+          },
+          20000
+        );
         const body = await res.json().catch(() => null);
         if (!res.ok) {
           const err = new AdminApiError(

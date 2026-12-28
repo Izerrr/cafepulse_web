@@ -9,6 +9,7 @@ interface FilterBarProps {
   onChange: React.Dispatch<React.SetStateAction<FilterState>>;
   onReset: () => void;
   totalResults: number;
+  hasExtraFilters?: boolean;
 }
 
 export default function FilterBar({
@@ -16,8 +17,10 @@ export default function FilterBar({
   onChange,
   onReset,
   totalResults,
+  hasExtraFilters = false,
 }: FilterBarProps) {
   const isFiltered =
+    hasExtraFilters ||
     filters.search !== '' ||
     filters.crowdDensity !== 'ALL' ||
     filters.minWifiSpeed > 0 ||

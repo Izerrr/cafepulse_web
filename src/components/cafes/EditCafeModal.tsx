@@ -32,7 +32,7 @@ function EditCafeModalContent({ cafe, onClose }: { cafe: Cafe; onClose: () => vo
     normalizeCrowdDensity(cafe.crowd_density)
   );
   const [amenities, setAmenities] = useState({
-    wifi_speed_mbps: cafe.amenities?.wifi_speed_mbps || 50,
+    wifi_speed_mbps: cafe.amenities?.wifi_speed_mbps ?? 0,
     wifi_stability: normalizeWifiStability(cafe.amenities?.wifi_stability) as WifiStability,
     plug_score: normalizePlugScore(cafe.amenities?.plug_score) as PlugScore,
     noise_level: normalizeNoiseLevel(cafe.amenities?.noise_level) as NoiseLevel,
@@ -44,11 +44,16 @@ function EditCafeModalContent({ cafe, onClose }: { cafe: Cafe; onClose: () => vo
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [onClose]);
 
   const mutation = useMutation({
@@ -88,16 +93,16 @@ function EditCafeModalContent({ cafe, onClose }: { cafe: Cafe; onClose: () => vo
       >
         <div className="flex items-center justify-between border-b border-canvas-border bg-canvas-surface px-6 py-4">
           <div className="flex items-center gap-2">
-            <h1 id="edit-cafe-title" className="text-sm font-bold text-roast-900">
+            <h2 id="edit-cafe-title" className="text-sm font-bold text-roast-900">
               Edit Data Fasilitas &middot; {cafe.name}
-            </h1>
+            </h2>
           </div>
 
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup modal edit"
-            className="flex h-7 w-7 items-center justify-center rounded-full border border-canvas-border text-roast-400 hover:text-roast-900 hover:border-canvas-border-hover transition-colors"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-canvas-border text-roast-400 hover:text-roast-900 hover:border-canvas-border-hover transition-colors"
           >
             <X className="h-4 w-4" />
           </button>

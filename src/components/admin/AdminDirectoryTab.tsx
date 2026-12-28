@@ -12,7 +12,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { adminApi } from '@/lib/adminApi';
-import { getGoogleMapsPlaceUrl } from '@/lib/api';
+import { getGoogleMapsPlaceUrl, isCafeLateNightOr24h } from '@/lib/api';
 import { Cafe, CafeReview } from '@/types/cafe';
 import { DirectoryQuickFilter } from '@/components/admin/AdminAnalyticsTab';
 
@@ -32,11 +32,7 @@ interface AdminDirectoryTabProps {
 type SortKey = 'name' | 'completeness_asc' | 'audit_oldest' | 'reviews_desc';
 
 function isLateNight(hours?: string | null): boolean {
-  if (!hours) return false;
-  const h = hours.toLowerCase();
-  return ['24 jam', '24h', '24/7', 'dini hari', '00:00', '01:00', '02:00', '03:00', '04:00', '23:59'].some((t) =>
-    h.includes(t)
-  );
+  return isCafeLateNightOr24h(hours);
 }
 
 function isStaleOver90d(iso?: string | null): boolean {
@@ -68,6 +64,7 @@ export default function AdminDirectoryTab({
   const [sortBy, setSortBy] = useState<SortKey>('name');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [confirmDeleteReviewId, setConfirmDeleteReviewId] = useState<number | null>(null);
   const [reviewCafeFilter, setReviewCafeFilter] = useState<string>('ALL');
 
   const activeFilter = quickFilter;
@@ -606,14 +603,30 @@ export default function AdminDirectoryTab({
                 <button
                   type="button"
                   onClick={async () => {
-                    await adminApi.deleteReview(r.id);
-                    flash('Ulasan dihapus.');
-                    await onRefresh('reviews');
+                    if (confirmDeleteReviewId !== r.id) {
+                      setConfirmDeleteReviewId(r.id);
+                      setTimeout(() => {
+                        setConfirmDeleteReviewId((curr) => (curr === r.id ? null : curr));
+                      }, 3000);
+                      return;
+                    }
+                    try {
+                      await adminApi.deleteReview(r.id);
+                      setConfirmDeleteReviewId(null);
+                      flash('Ulasan dihapus.');
+                      await onRefresh('reviews');
+                    } catch (err: unknown) {
+                      flash(err instanceof Error ? err.message : 'Gagal menghapus ulasan.');
+                    }
                   }}
-                  className="rounded-full border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50 shrink-0"
-                  title="Hapus ulasan"
+                  className={`rounded-full border px-2 py-1 text-[10px] font-semibold shrink-0 transition-colors ${
+                    confirmDeleteReviewId === r.id
+                      ? 'border-rose-600 bg-rose-600 text-white'
+                      : 'border-rose-200 text-rose-600 hover:bg-rose-50'
+                  }`}
+                  title="Klik 2x untuk hapus ulasan"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  {confirmDeleteReviewId === r.id ? 'Yakin?' : <Trash2 className="h-3.5 w-3.5" />}
                 </button>
               </div>
             ))}

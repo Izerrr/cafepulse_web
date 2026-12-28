@@ -14,7 +14,11 @@ import {
   Bookmark,
   MessageSquarePlus,
   Music,
+  Cigarette,
+  Bike,
+  Car,
 } from 'lucide-react';
+import { PARKING_INFO_LABELS, SMOKING_AREA_LABELS, formatEnumLabel } from '@/lib/labels';
 import { Cafe } from '@/types/cafe';
 import {
   formatLastAudited,
@@ -112,8 +116,9 @@ export default function CafeCard({
             {onToggleBookmark && (
               <button
                 type="button"
+                aria-label={isBookmarked ? 'Hapus dari favorit' : 'Simpan ke favorit'}
                 onClick={() => onToggleBookmark(cafe.id)}
-                className={`flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
+                className={`flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
                   isBookmarked
                     ? 'border-crema-500 bg-crema-50 text-crema-500'
                     : 'border-canvas-border bg-white text-roast-300 hover:border-canvas-border-hover hover:text-roast-900'
@@ -247,6 +252,22 @@ export default function CafeCard({
               <span>Live music</span>
             </span>
           )}
+          {amenities?.smoking_area && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
+              <Cigarette className="h-3 w-3 text-roast-400" />
+              <span>{formatEnumLabel(SMOKING_AREA_LABELS, amenities.smoking_area)}</span>
+            </span>
+          )}
+          {amenities?.parking_info && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
+              {amenities.parking_info === 'MOTOR_ONLY' ? (
+                <Bike className="h-3 w-3 text-roast-400" />
+              ) : (
+                <Car className="h-3 w-3 text-roast-400" />
+              )}
+              <span>{formatEnumLabel(PARKING_INFO_LABELS, amenities.parking_info)}</span>
+            </span>
+          )}
           <span className="text-roast-400 text-[11px] font-mono ml-auto">
             {openNow === true ? 'Buka · ' : openNow === false ? 'Tutup · ' : ''}
             {auditedLabel ? `${auditedLabel} · ` : ''}
@@ -255,7 +276,7 @@ export default function CafeCard({
         </div>
 
         <div className="mt-4">
-          <CrowdPulseBar cafeId={cafe.id} initialPulse={cafe.live_pulse} compact />
+          <CrowdPulseBar key={cafe.id} cafeId={cafe.id} initialPulse={cafe.live_pulse} compact />
         </div>
       </div>
 

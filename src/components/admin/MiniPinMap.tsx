@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import { ExternalLink, MapPin } from 'lucide-react';
+import 'leaflet/dist/leaflet.css';
 import type * as LeafletTypes from 'leaflet';
 
 interface MiniPinMapProps {
