@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { X, Save } from 'lucide-react';
 import { Cafe } from '@/types/cafe';
 import { adminApi } from '@/lib/adminApi';
+import MiniPinMap from '@/components/admin/MiniPinMap';
 
 interface AdminEditDrawerProps {
   cafe: Cafe | null;
@@ -204,6 +205,21 @@ function AdminEditDrawerContent({
                 className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2 font-mono"
               />
             </label>
+
+            <div className="sm:col-span-2">
+              <MiniPinMap
+                latitude={Number(form.latitude)}
+                longitude={Number(form.longitude)}
+                heightClass="h-44"
+                onChange={(lat, lng) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    latitude: String(lat),
+                    longitude: String(lng),
+                  }))
+                }
+              />
+            </div>
 
             <label className="space-y-1">
               <span className="font-semibold text-roast-800">Klaster</span>

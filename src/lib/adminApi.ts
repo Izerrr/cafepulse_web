@@ -11,6 +11,7 @@ const FALLBACK_API_URL = 'https://cafepulse-api.vercel.app';
 
 export interface AdminAnalytics {
   total_cafes: number;
+  mvp_target?: number;
   by_moderation_status: Record<string, number>;
   by_cluster: Record<string, number>;
   by_district: Record<string, number>;
@@ -19,6 +20,29 @@ export interface AdminAnalytics {
   avg_wifi_mbps: number | null;
   avg_completeness_pct: number;
   low_completeness_count?: number;
+  completeness_by_cafe_id?: Record<string, number>;
+  data_coverage?: {
+    wifi_measured: number;
+    no_wifi: number;
+    smoking_area: number;
+    parking_info: number;
+    live_music: number;
+    late_night_or_24h: number;
+    district_filled: number;
+  };
+  crowd_reports_7d?: {
+    total: number;
+    by_status: {
+      LOW: number;
+      MODERATE: number;
+      FULL: number;
+    };
+    top_cafes: Array<{
+      cafe_id: number;
+      name: string;
+      count: number;
+    }>;
+  };
   stale_cafes_over_90d: number;
   events_last_30d: Record<string, number>;
   gmaps_parses_today: number;
@@ -163,6 +187,12 @@ export const adminApi = {
     await adminFetch(`/api/admin/cafes/${id}/moderate`, {
       method: 'PATCH',
       body: JSON.stringify({ moderation_status }),
+    });
+  },
+
+  async verifyCafeNow(id: number): Promise<{ last_audited_at: string; message: string }> {
+    return adminFetch(`/api/admin/cafes/${id}/verify-now`, {
+      method: 'POST',
     });
   },
 
