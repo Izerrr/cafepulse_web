@@ -10,8 +10,10 @@ import {
   ClipboardPaste,
   Link2,
   Sparkles,
+  ExternalLink,
 } from 'lucide-react';
 import { api, extractGoogleMapsUrlFromInput } from '@/lib/api';
+import { COMMUNITY_FORM_LINKS } from '@/lib/communityLinks';
 
 interface SuggestCafeModalProps {
   isOpen: boolean;
@@ -326,22 +328,33 @@ export default function SuggestCafeModal({ isOpen, onClose }: SuggestCafeModalPr
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t border-canvas-border">
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-full border border-canvas-border px-4 py-2.5 text-xs font-semibold text-roast-700 hover:bg-canvas-surface transition-colors"
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t border-canvas-border">
+              <a
+                href={COMMUNITY_FORM_LINKS.catalog}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-roast-500 hover:text-crema-600 transition-colors"
               >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting || !detectedUrl}
-                className="inline-flex items-center gap-1.5 rounded-full bg-roast-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-crema-500 disabled:opacity-50 transition-colors"
-              >
-                <Send className="h-3.5 w-3.5" />
-                <span>{isSubmitting ? 'Mengirim...' : 'Kirim Saran'}</span>
-              </button>
+                <span>Isi data lengkap lewat Form</span>
+                <ExternalLink className="h-3 w-3 shrink-0" />
+              </a>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-full border border-canvas-border px-4 py-2.5 text-xs font-semibold text-roast-700 hover:bg-canvas-surface transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting || !detectedUrl}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-roast-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-crema-500 disabled:opacity-50 transition-colors"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  <span>{isSubmitting ? 'Mengirim...' : 'Kirim Saran'}</span>
+                </button>
+              </div>
             </div>
           </form>
         )}

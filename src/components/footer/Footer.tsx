@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Coffee, ArrowUpRight } from 'lucide-react';
+import { COMMUNITY_FORM_LINKS } from '@/lib/communityLinks';
 
 export default function Footer() {
   const scrollToTop = () => {
@@ -28,6 +29,22 @@ export default function Footer() {
           </div>
 
           <div className="flex flex-wrap items-center gap-4 text-xs">
+            <a
+              href={COMMUNITY_FORM_LINKS.reviews}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-roast-600 hover:text-crema-600 transition-colors font-medium"
+            >
+              Lapor Ulasan
+            </a>
+            <a
+              href={COMMUNITY_FORM_LINKS.catalog}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-roast-600 hover:text-crema-600 transition-colors font-medium"
+            >
+              Daftarkan Kafe
+            </a>
             <Link
               href="/developers"
               className="text-roast-600 hover:text-crema-600 transition-colors font-medium"

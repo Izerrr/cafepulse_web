@@ -90,6 +90,40 @@ export interface AdminHealth {
   cafe_columns_present: string[];
 }
 
+export type ImportMode = 'cafes' | 'reviews';
+
+export interface ImportParseResult {
+  filename: string;
+  headers: string[];
+  rows: Array<Record<string, string>>;
+  total_rows: number;
+}
+
+export interface ImportPreviewRow {
+  row_index: number;
+  status: 'ready' | 'duplicate' | 'unmatched' | 'error';
+  reason: string;
+  existing_cafe_id?: number;
+  data: Record<string, unknown>;
+}
+
+export interface ImportPreviewResult {
+  mode: ImportMode;
+  counts: {
+    ready: number;
+    duplicate: number;
+    unmatched: number;
+    error: number;
+  };
+  rows: ImportPreviewRow[];
+}
+
+export interface ImportCommitResult {
+  inserted: number;
+  skipped: number;
+  suggestions_created: number;
+}
+
 class AdminApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -268,6 +302,68 @@ export const adminApi = {
     return adminFetch('/api/admin/cafes/bulk-moderate', {
       method: 'POST',
       body: JSON.stringify({ ids, moderation_status }),
+    });
+  },
+
+  async parseImportFile(file: File): Promise<ImportParseResult> {
+    const token = getAdminToken();
+    const formData = new FormData();
+    formData.append('file', file);
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    let lastErr: Error | null = null;
+    for (const base of [PRIMARY_API_URL, FALLBACK_API_URL]) {
+      try {
+        const res = await fetch(`${base}/api/admin/import/parse`, {
+          method: 'POST',
+          headers,
+          body: formData,
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok) {
+          const err = new AdminApiError(
+            body?.message || body?.error || `HTTP ${res.status}`,
+            res.status
+          );
+          if (res.status >= 400 && res.status < 500 && res.status !== 404) {
+            throw err;
+          }
+          lastErr = err;
+          continue;
+        }
+        return body.data as ImportParseResult;
+      } catch (err) {
+        if (err instanceof AdminApiError && err.status >= 400 && err.status < 500 && err.status !== 404) {
+          throw err;
+        }
+        lastErr = err instanceof Error ? err : new Error('Gagal mengunggah file.');
+      }
+    }
+    throw lastErr || new Error('Tidak bisa menghubungi server backend.');
+  },
+
+  async previewImport(
+    mode: ImportMode,
+    rows: Array<Record<string, string>>,
+    column_map: Record<string, string>
+  ): Promise<ImportPreviewResult> {
+    const res = await adminFetch<{ data: ImportPreviewResult }>('/api/admin/import/preview', {
+      method: 'POST',
+      body: JSON.stringify({ mode, rows, column_map }),
+    });
+    return res.data;
+  },
+
+  async commitImport(payload: {
+    mode: ImportMode;
+    items: ImportPreviewRow[];
+    default_status?: 'pending' | 'audited';
+    create_suggestions_for_unmatched?: boolean;
+  }): Promise<{ data: ImportCommitResult; message: string }> {
+    return adminFetch('/api/admin/import/commit', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   },
 };

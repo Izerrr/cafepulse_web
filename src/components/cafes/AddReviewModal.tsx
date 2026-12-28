@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { X, Star, Wifi, Users, MessageSquareHeart, Loader2, CheckCircle2 } from 'lucide-react';
 import { Cafe, CrowdDensity } from '@/types/cafe';
 import { api, normalizeCrowdDensity } from '@/lib/api';
+import { COMMUNITY_FORM_LINKS } from '@/lib/communityLinks';
 
 interface AddReviewModalProps {
   cafe: Cafe | null;
@@ -220,22 +221,32 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({ cafe, onClose })
             />
           </div>
 
-          <div className="pt-2 flex items-center justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 rounded-full border border-canvas-border text-roast-600 hover:text-roast-900 font-mono text-xs uppercase tracking-wider transition-colors"
+          <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <a
+              href={COMMUNITY_FORM_LINKS.reviews}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[11px] font-medium text-roast-500 hover:text-crema-600 transition-colors underline underline-offset-2"
             >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={mutation.isPending}
-              className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-roast-900 hover:bg-crema-500 disabled:opacity-50 text-canvas-bg font-mono text-xs font-bold uppercase tracking-wider transition-colors shadow-sm"
-            >
-              {mutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              Kirim Ulasan &amp; Sinkronkan
-            </button>
+              Isi lewat Google Form
+            </a>
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2.5 rounded-full border border-canvas-border text-roast-600 hover:text-roast-900 font-mono text-xs uppercase tracking-wider transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={mutation.isPending}
+                className="flex items-center gap-2 px-6 py-2.5 rounded-full bg-roast-900 hover:bg-crema-500 disabled:opacity-50 text-canvas-bg font-mono text-xs font-bold uppercase tracking-wider transition-colors shadow-sm"
+              >
+                {mutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Kirim Ulasan &amp; Sinkronkan
+              </button>
+            </div>
           </div>
         </form>
       </div>

@@ -12,10 +12,11 @@ import {
 import { AdminAuditQueue, adminApi } from '@/lib/adminApi';
 import { MapsPlaceCandidate } from '@/types/cafe';
 import MiniPinMap from '@/components/admin/MiniPinMap';
+import AdminBulkImportPanel from '@/components/admin/AdminBulkImportPanel';
 
 interface AdminQueueTabProps {
   queue: AdminAuditQueue;
-  onRefresh: (scope?: 'queue' | 'all') => Promise<void>;
+  onRefresh: (scope?: 'all' | 'queue' | 'directory' | 'reviews') => Promise<void>;
   flash: (msg: string) => void;
   setDataError: (msg: string | null) => void;
 }
@@ -117,6 +118,7 @@ export default function AdminQueueTab({
   flash,
   setDataError,
 }: AdminQueueTabProps) {
+  const [inputMode, setInputMode] = useState<'single' | 'import'>('single');
   const [gmapsInput, setGmapsInput] = useState('');
   const [batchText, setBatchText] = useState('');
   const [batchQueue, setBatchQueue] = useState<string[]>([]);
@@ -250,6 +252,41 @@ export default function AdminQueueTab({
 
   return (
     <div className="space-y-6">
+      {/* Sub-mode switcher: Single/Batch URL vs Bulk CSV/XLSX */}
+      <div className="inline-flex rounded-full border border-canvas-border bg-white p-1 text-xs shadow-xs">
+        <button
+          type="button"
+          onClick={() => setInputMode('single')}
+          className={`rounded-full px-4 py-1.5 font-semibold transition-colors ${
+            inputMode === 'single'
+              ? 'bg-roast-900 text-white'
+              : 'text-roast-600 hover:text-roast-900'
+          }`}
+        >
+          1-Link / Batch URL
+        </button>
+        <button
+          type="button"
+          onClick={() => setInputMode('import')}
+          className={`rounded-full px-4 py-1.5 font-semibold transition-colors ${
+            inputMode === 'import'
+              ? 'bg-roast-900 text-white'
+              : 'text-roast-600 hover:text-roast-900'
+          }`}
+        >
+          Import CSV / XLSX
+        </button>
+      </div>
+
+      {inputMode === 'import' && (
+        <AdminBulkImportPanel
+          onRefresh={onRefresh}
+          flash={flash}
+          setDataError={setDataError}
+        />
+      )}
+
+      {inputMode === 'single' && (
       <section className="rounded-2xl border border-canvas-border bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-roast-900">
@@ -701,6 +738,7 @@ export default function AdminQueueTab({
           </div>
         )}
       </section>
+      )}
 
       <section className="rounded-2xl border border-canvas-border bg-white p-5 space-y-3">
         <h2 className="text-sm font-bold text-roast-900">
