@@ -142,7 +142,11 @@ async function fetchWithTimeout(url: string, options?: RequestInit, timeoutMs = 
   }
 }
 
-async function adminFetch<T>(endpoint: string, options?: RequestInit): Promise<T> {
+async function adminFetch<T>(
+  endpoint: string,
+  options?: RequestInit,
+  timeoutMs = 15000
+): Promise<T> {
   const token = getAdminToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -155,7 +159,7 @@ async function adminFetch<T>(endpoint: string, options?: RequestInit): Promise<T
   let lastErr: Error | null = null;
   for (const base of [PRIMARY_API_URL, FALLBACK_API_URL]) {
     try {
-      const res = await fetchWithTimeout(`${base}${endpoint}`, { ...options, headers });
+      const res = await fetchWithTimeout(`${base}${endpoint}`, { ...options, headers }, timeoutMs);
       const body = await res.json().catch(() => null);
       if (!res.ok) {
         const err = new AdminApiError(
@@ -362,10 +366,14 @@ export const adminApi = {
     rows: Array<Record<string, string>>,
     column_map: Record<string, string>
   ): Promise<ImportPreviewResult> {
-    const res = await adminFetch<{ data: ImportPreviewResult }>('/api/admin/import/preview', {
-      method: 'POST',
-      body: JSON.stringify({ mode, rows, column_map }),
-    });
+    const res = await adminFetch<{ data: ImportPreviewResult }>(
+      '/api/admin/import/preview',
+      {
+        method: 'POST',
+        body: JSON.stringify({ mode, rows, column_map }),
+      },
+      30000
+    );
     return res.data;
   },
 
@@ -375,9 +383,13 @@ export const adminApi = {
     default_status?: 'pending' | 'audited';
     create_suggestions_for_unmatched?: boolean;
   }): Promise<{ data: ImportCommitResult; message: string }> {
-    return adminFetch('/api/admin/import/commit', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+    return adminFetch(
+      '/api/admin/import/commit',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      60000
+    );
   },
 };

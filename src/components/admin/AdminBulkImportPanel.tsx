@@ -123,6 +123,7 @@ export default function AdminBulkImportPanel({
   const [uploading, setUploading] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [committing, setCommitting] = useState(false);
+  const [commitProgress, setCommitProgress] = useState<string | null>(null);
 
   const [defaultStatus, setDefaultStatus] = useState<'pending' | 'audited'>('pending');
   const [createSuggestions, setCreateSuggestions] = useState(true);
@@ -174,22 +175,45 @@ export default function AdminBulkImportPanel({
     if (!preview) return;
     setCommitting(true);
     setDataError(null);
+    const actionable = preview.rows.filter(
+      (r) =>
+        r.status === 'ready' ||
+        (mode === 'reviews' && createSuggestions && r.status === 'unmatched')
+    );
+    const CHUNK_SIZE = 40;
+    let totalInserted = 0;
+    let totalSuggestions = 0;
+    let totalSkipped = preview.rows.length - actionable.length;
     try {
-      const res = await adminApi.commitImport({
-        mode,
-        items: preview.rows,
-        default_status: defaultStatus,
-        create_suggestions_for_unmatched: createSuggestions,
-      });
-      flash(res.message);
+      for (let i = 0; i < actionable.length; i += CHUNK_SIZE) {
+        const chunk = actionable.slice(i, i + CHUNK_SIZE);
+        setCommitProgress(`Mengimpor ${Math.min(i + chunk.length, actionable.length)} / ${actionable.length}...`);
+        const res = await adminApi.commitImport({
+          mode,
+          items: chunk,
+          default_status: defaultStatus,
+          create_suggestions_for_unmatched: createSuggestions,
+        });
+        totalInserted += res.data.inserted || 0;
+        totalSuggestions += res.data.suggestions_created || 0;
+        totalSkipped += res.data.skipped || 0;
+      }
+      flash(
+        `Import selesai: ${totalInserted} masuk, ${totalSuggestions} saran baru, ${totalSkipped} dilewati.`
+      );
       setParsed(null);
       setPreview(null);
       setColumnMap({});
       await onRefresh('all');
     } catch (err: unknown) {
-      setDataError(err instanceof Error ? err.message : 'Gagal menyimpan data import.');
+      setDataError(
+        err instanceof Error
+          ? `${err.message} (Berhasil sementara: ${totalInserted} baris — aman diulang tanpa duplikat.)`
+          : 'Gagal menyimpan data import.'
+      );
     } finally {
       setCommitting(false);
+      setCommitProgress(null);
     }
   };
 
@@ -448,7 +472,7 @@ export default function AdminBulkImportPanel({
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>
                 {committing
-                  ? 'Mengimpor...'
+                  ? commitProgress || 'Mengimpor...'
                   : `Import ${preview.counts.ready} Baris Siap`}
               </span>
             </button>
