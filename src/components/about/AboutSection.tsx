@@ -1,17 +1,17 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowUpRight,
-  Coffee,
-  Compass,
-  MapPin,
+  ArrowRight,
   MessageSquarePlus,
   PlusCircle,
   Users,
-  Wifi,
 } from 'lucide-react';
+import { api } from '@/lib/api';
 import { COMMUNITY_FORM_LINKS } from '@/lib/communityLinks';
+import { TEAM_DIVISION_MAP, getInitials } from '@/lib/team';
 
 interface AboutSectionProps {
   totalCafes: number;
@@ -19,200 +19,145 @@ interface AboutSectionProps {
   onOpenSuggestModal: () => void;
 }
 
-const PRINCIPLES = [
-  {
-    icon: MapPin,
-    title: 'Dicek langsung di lokasi',
-    description:
-      'Tim kami mampir langsung ke kafe atau warkop untuk mencatat kecepatan Wi-Fi, letak colokan, area duduk, dan akses parkir.',
-  },
-  {
-    icon: Wifi,
-    title: 'Status data apa adanya',
-    description:
-      'Tempat yang baru terdaftar dan belum sempat disafari diberi tanda khusus. Tidak ada angka kecepatan atau rating karangan.',
-  },
-  {
-    icon: Users,
-    title: 'Terbuka untuk koreksi',
-    description:
-      'Jam buka berubah atau jaringan sedang kurang stabil? Pengunjung bisa mengirim laporan supaya catatan tetap sesuai kondisi lapangan.',
-  },
-];
-
-const TEAM_ROLES = [
-  {
-    icon: Coffee,
-    role: 'Produk & Kurasi',
-    label: 'Pengelola',
-    description:
-      'Merapikan direktori, peta interaktif, dan standar pencatatan agar informasi mudah dibaca dari ponsel maupun laptop.',
-  },
-  {
-    icon: Compass,
-    role: 'Safari Lapangan',
-    label: 'Surakarta',
-    description:
-      'Berkeliling dari Banjarsari sampai Laweyan untuk memverifikasi titik peta, fasilitas kerja, dan suasana harian tiap tempat.',
-  },
-  {
-    icon: Users,
-    role: 'Kontributor Warga',
-    label: 'Terbuka',
-    description:
-      'Siapa pun yang sering nongkrong atau nugas di Solo bisa ikut menambah ulasan tes Wi-Fi dan menyarankan tempat baru.',
-  },
-];
-
 export default function AboutSection({
   totalCafes,
   auditedCount,
   onOpenSuggestModal,
 }: AboutSectionProps) {
+  const { data: team = [] } = useQuery({
+    queryKey: ['public-team'],
+    queryFn: () => api.getPublicTeam(),
+    staleTime: 60_000,
+  });
+
+  const previewMembers = team.slice(0, 6);
+
   return (
     <section
       id="tentang"
-      className="border-t border-canvas-border bg-canvas-surface py-16 px-4 sm:px-6 lg:px-8"
+      className="border-t border-canvas-border bg-canvas-bg py-12 px-4 sm:px-6 lg:px-8"
     >
-      <div className="mx-auto max-w-7xl space-y-16">
-        {/* 1. Tentang CafePulse + 3 Prinsip Lapangan */}
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
-          <div className="space-y-5 lg:col-span-5">
+      <div className="mx-auto max-w-7xl space-y-6">
+        <div className="grid grid-cols-1 gap-6 rounded-3xl border border-canvas-border bg-white p-6 sm:p-8 lg:grid-cols-12 lg:items-center">
+          {/* Compact About + Team Copy */}
+          <div className="space-y-4 lg:col-span-6">
             <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-crema-600">
-              Tentang CafePulse
+              Tentang &amp; Tim
             </p>
-            <h2 className="text-2xl font-bold tracking-tight text-roast-900 sm:text-3xl">
-              Catatan tempat ngopi dan nugas di Solo
+            <h2 className="text-xl font-bold tracking-tight text-roast-900 sm:text-2xl">
+              Dikelola langsung dari Solo untuk pencari meja nyaman
             </h2>
-            <p className="text-sm leading-relaxed text-roast-600">
-              Mencari meja dengan Wi-Fi stabil dan colokan di Surakarta sering memakan waktu.
-              CafePulse hadir supaya kamu bisa mengecek kondisi tempat sebelum berangkat, baik
-              untuk kerja sendiri, diskusi kelompok, maupun sekadar mampir minum kopi.
-            </p>
-            <p className="text-sm leading-relaxed text-roast-600">
-              Data dikumpulkan bertahap. Tempat yang baru masuk dari daftar awal tetap kami
-              tampilkan alamat dan tautan petanya, lalu dilengkapi begitu tim selesai melakukan
-              safari lapangan.
+            <p className="text-xs leading-relaxed text-roast-600 sm:text-sm">
+              CafePulse merangkum Wi-Fi, colokan, jam buka, dan suasana kafe atau warkop di
+              Surakarta. Tempat yang belum sempat disafari diberi tanda khusus agar data tetap jujur.
             </p>
 
-            {totalCafes > 0 && (
-              <div className="flex flex-wrap gap-3 pt-2">
-                <div className="rounded-2xl border border-canvas-border bg-canvas-bg px-4 py-3">
-                  <p className="font-mono text-xl font-bold text-roast-900">{auditedCount}</p>
-                  <p className="text-[11px] text-roast-500">Sudah disafari tim</p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              {totalCafes > 0 && (
+                <div className="inline-flex items-center gap-2 rounded-full border border-canvas-border bg-canvas-surface px-3.5 py-1.5 text-xs">
+                  <span className="font-mono font-bold text-roast-900">{auditedCount}</span>
+                  <span className="text-roast-500">disafari</span>
+                  <span className="text-roast-300">&middot;</span>
+                  <span className="font-mono font-bold text-roast-900">{totalCafes}</span>
+                  <span className="text-roast-500">terdaftar</span>
                 </div>
-                <div className="rounded-2xl border border-canvas-border bg-canvas-bg px-4 py-3">
-                  <p className="font-mono text-xl font-bold text-roast-900">{totalCafes}</p>
-                  <p className="text-[11px] text-roast-500">Tempat terdaftar di peta</p>
-                </div>
-              </div>
-            )}
-          </div>
+              )}
 
-          <div className="grid grid-cols-1 gap-4 lg:col-span-7">
-            {PRINCIPLES.map((item) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={item.title}
-                  className="flex items-start gap-4 rounded-2xl border border-canvas-border bg-canvas-bg p-5"
-                >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-crema-200 bg-crema-50 text-crema-600">
-                    <Icon className="h-5 w-5" strokeWidth={1.75} />
-                  </div>
-                  <div className="space-y-1">
-                    <h3 className="text-sm font-bold text-roast-900">{item.title}</h3>
-                    <p className="text-xs leading-relaxed text-roast-600">{item.description}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* 2. Tim di Balik CafePulse (Our Team — jujur tanpa nama fiktif) */}
-        <div className="space-y-6 border-t border-canvas-border pt-12">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-            <div className="space-y-1.5 max-w-xl">
-              <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-crema-600">
-                Tim Kami
-              </p>
-              <h2 className="text-xl font-bold tracking-tight text-roast-900 sm:text-2xl">
-                Tim di balik CafePulse
-              </h2>
-              <p className="text-xs leading-relaxed text-roast-600 sm:text-sm">
-                Dikelola dari Surakarta bersama teman-teman yang terbiasa bekerja dari kafe. Nama
-                kontributor dan anggota safari akan kami cantumkan bertahap seiring data bertambah.
-              </p>
+              <Link
+                href="/tentang"
+                className="inline-flex items-center gap-1.5 rounded-full bg-roast-900 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-crema-500"
+              >
+                <span>Tentang &amp; Tim Lengkap</span>
+                <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </Link>
             </div>
-            <a
-              href={COMMUNITY_FORM_LINKS.reviews}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 self-start rounded-full border border-canvas-border bg-canvas-bg px-4 py-2 text-xs font-semibold text-roast-900 transition-colors hover:border-crema-500 hover:text-crema-600 sm:self-auto"
-            >
-              <span>Ikut berkontribusi</span>
-              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-            </a>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {TEAM_ROLES.map((member) => {
-              const Icon = member.icon;
-              return (
-                <div
-                  key={member.role}
-                  className="flex flex-col justify-between gap-4 rounded-2xl border border-canvas-border bg-canvas-bg p-5"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-canvas-border bg-white text-crema-600 shadow-xs">
-                        <Icon className="h-5 w-5" strokeWidth={1.75} />
-                      </div>
-                      <span className="rounded-full border border-canvas-border bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold text-roast-500">
-                        {member.label}
-                      </span>
-                    </div>
-                    <div className="space-y-1">
-                      <h3 className="text-sm font-bold text-roast-900">{member.role}</h3>
-                      <p className="text-xs leading-relaxed text-roast-600">
-                        {member.description}
+          {/* Compact Team Preview Strip */}
+          <div className="rounded-2xl border border-canvas-border bg-canvas-surface p-5 lg:col-span-6 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-roast-900">
+                <Users className="h-4 w-4 text-crema-600" strokeWidth={1.75} />
+                <span>Tim di balik CafePulse</span>
+              </div>
+              {team.length > 0 && (
+                <span className="font-mono text-[10px] font-semibold text-roast-500">
+                  {team.length} orang
+                </span>
+              )}
+            </div>
+
+            {previewMembers.length > 0 ? (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {previewMembers.map((member) => (
+                  <div
+                    key={member.id}
+                    className="flex items-center gap-2.5 rounded-xl border border-canvas-border bg-white px-3 py-2"
+                  >
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-crema-50 border border-crema-200 font-mono text-[10px] font-bold text-crema-700">
+                      {getInitials(member.name)}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-roast-900">
+                        {member.name}
+                      </p>
+                      <p className="truncate text-[10px] text-roast-500">
+                        {TEAM_DIVISION_MAP[member.division]?.shortLabel || member.role}
                       </p>
                     </div>
                   </div>
-                </div>
-              );
-            })}
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs leading-relaxed text-roast-600">
+                Dikerjakan lintas peran: Pengarah, Kabar &amp; Kemitraan, Konten &amp; Visual,
+                Produk &amp; Teknis, Kurator Lapangan, dan Kualitas Data. Daftar anggota dikelola
+                melalui panel admin.
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-semibold text-roast-600">
+              <Link href="/changelog" className="hover:text-crema-600 transition-colors">
+                Changelog
+              </Link>
+              <span className="text-roast-300">&middot;</span>
+              <Link href="/syarat-ketentuan" className="hover:text-crema-600 transition-colors">
+                Syarat &amp; Ketentuan
+              </Link>
+              <span className="text-roast-300">&middot;</span>
+              <Link href="/privasi" className="hover:text-crema-600 transition-colors">
+                Privasi
+              </Link>
+            </div>
           </div>
         </div>
 
-        {/* 3. Dark Roast CTA Strip */}
-        <div className="flex flex-col gap-6 rounded-3xl bg-roast-900 p-6 text-canvas-bg sm:p-8 md:flex-row md:items-center md:justify-between">
-          <div className="max-w-xl space-y-2">
-            <h3 className="text-lg font-bold tracking-tight text-white sm:text-xl">
-              Punya rekomendasi kafe nyaman di Solo?
+        {/* Compact Dark Roast CTA */}
+        <div className="flex flex-col gap-4 rounded-3xl bg-roast-900 px-6 py-5 text-white sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold sm:text-base">
+              Tahu tempat nyaman yang belum masuk peta Solo?
             </h3>
-            <p className="text-xs leading-relaxed text-roast-200 sm:text-sm">
-              Kirim nama tempat yang belum ada di peta atau bagikan hasil tes Wi-Fi terbarumu agar
-              pengunjung lain ikut terbantu.
+            <p className="text-xs text-roast-200">
+              Kirim saran tempat baru atau bagikan hasil tes Wi-Fi terbarumu.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <a
               href={COMMUNITY_FORM_LINKS.reviews}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-white/20"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20 transition-colors"
             >
-              <MessageSquarePlus className="h-4 w-4 text-crema-300" strokeWidth={1.75} />
+              <MessageSquarePlus className="h-3.5 w-3.5 text-crema-300" strokeWidth={1.75} />
               <span>Lapor Ulasan</span>
             </a>
             <button
               type="button"
               onClick={onOpenSuggestModal}
-              className="inline-flex items-center gap-2 rounded-full bg-crema-500 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-crema-600"
+              className="inline-flex items-center gap-1.5 rounded-full bg-crema-500 px-4 py-2 text-xs font-semibold text-white hover:bg-crema-600 transition-colors"
             >
-              <PlusCircle className="h-4 w-4" strokeWidth={1.75} />
+              <PlusCircle className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>Saranin Tempat</span>
             </button>
           </div>

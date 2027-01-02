@@ -12,20 +12,23 @@ import {
   RefreshCw,
   Settings,
   ShieldCheck,
+  Users,
 } from "lucide-react";
 import { AdminAnalytics, AdminAuditLog, AdminHealth, CafeSuggestion, adminApi } from "@/lib/adminApi";
 import { getAdminToken } from "@/lib/api";
 import { Cafe } from "@/types/cafe";
+import { TeamMember } from "@/lib/team";
 import AdminEditDrawer from "@/components/admin/AdminEditDrawer";
 import AdminAnalyticsTab from "@/components/admin/AdminAnalyticsTab";
 import AdminLiveTab, { LiveFilter } from "@/components/admin/AdminLiveTab";
 import AdminSafariTab, { SafariFilter } from "@/components/admin/AdminSafariTab";
 import AdminQueueTab from "@/components/admin/AdminQueueTab";
 import { AdminReview } from "@/components/admin/AdminDirectoryTab";
+import AdminTeamTab from "@/components/admin/AdminTeamTab";
 import AdminSettingsTab from "@/components/admin/AdminSettingsTab";
 import { getModerationStatus, isLiveCafe } from "@/components/admin/adminHelpers";
 
-type AdminTab = "analytics" | "live" | "safari" | "intake" | "settings";
+type AdminTab = "analytics" | "live" | "safari" | "intake" | "team" | "settings";
 
 export default function AdminDashboardPage() {
   const [adminEmail, setAdminEmail] = useState<string | null>(null);
@@ -54,6 +57,8 @@ export default function AdminDashboardPage() {
   const [editQueueIds, setEditQueueIds] = useState<number[]>([]);
   const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
   const [health, setHealth] = useState<AdminHealth | null>(null);
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+  const [teamMigrated, setTeamMigrated] = useState(true);
   const [loadingData, setLoadingData] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
@@ -72,10 +77,16 @@ export default function AdminDashboardPage() {
   }, []);
 
   const refreshData = useCallback(
-    async (scope: "all" | "queue" | "directory" | "reviews" | "settings" = "all") => {
+    async (scope: "all" | "queue" | "directory" | "reviews" | "settings" | "team" = "all") => {
       setLoadingData(true);
       setDataError(null);
       try {
+        if (scope === "team") {
+          const teamRes = await adminApi.listTeam();
+          setTeamMembers(teamRes.data || []);
+          setTeamMigrated(teamRes.migrated !== false);
+          return;
+        }
         if (scope === "queue") {
           const [q, ana] = await Promise.all([adminApi.getAuditQueue(), adminApi.getAnalytics()]);
           setSuggestions(q.suggestions || []);
@@ -108,7 +119,7 @@ export default function AdminDashboardPage() {
           return;
         }
 
-        const [ana, q, cafeList, revList, sett, logs, hl] = await Promise.all([
+        const [ana, q, cafeList, revList, sett, logs, hl, teamRes] = await Promise.all([
           adminApi.getAnalytics(),
           adminApi.getAuditQueue(),
           adminApi.listAllCafes(),
@@ -116,6 +127,7 @@ export default function AdminDashboardPage() {
           adminApi.getSettings(),
           adminApi.getAuditLogs(),
           adminApi.getHealth(),
+          adminApi.listTeam(),
         ]);
         setAnalytics(ana);
         setSuggestions(q.suggestions || []);
@@ -123,6 +135,8 @@ export default function AdminDashboardPage() {
         setReviews(revList);
         setAuditLogs(logs);
         setHealth(hl);
+        setTeamMembers(teamRes.data || []);
+        setTeamMigrated(teamRes.migrated !== false);
 
         const s = sett.data || {};
         if (s.public_reviews_enabled) setPublicReviewsEnabled(Boolean(s.public_reviews_enabled.value));
@@ -320,6 +334,13 @@ export default function AdminDashboardPage() {
       badgeTone: "neutral",
       icon: Inbox,
     },
+    {
+      id: "team",
+      label: "Tim",
+      badge: teamMembers.filter((m) => m.is_active).length,
+      badgeTone: "neutral",
+      icon: Users,
+    },
     { id: "settings", label: "Kontrol", icon: Settings },
   ];
 
@@ -453,6 +474,16 @@ export default function AdminDashboardPage() {
             queue={{ cafes: [], suggestions }}
             reviews={reviews}
             onRefresh={refreshData}
+            flash={flash}
+            setDataError={setDataError}
+          />
+        )}
+
+        {activeTab === "team" && (
+          <AdminTeamTab
+            members={teamMembers}
+            migrated={teamMigrated}
+            onRefresh={() => refreshData("team")}
             flash={flash}
             setDataError={setDataError}
           />

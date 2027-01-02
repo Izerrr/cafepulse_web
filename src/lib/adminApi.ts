@@ -4,6 +4,7 @@ import {
   setAdminToken,
 } from '@/lib/api';
 import { Cafe, CafeReview, MapsPlaceCandidate } from '@/types/cafe';
+import { TeamMember, TeamMemberInput } from '@/lib/team';
 
 const PRIMARY_API_URL =
   process.env.NEXT_PUBLIC_API_URL || 'https://api.cafepulse.izerworks.my.id';
@@ -399,5 +400,34 @@ export const adminApi = {
       },
       60000
     );
+  },
+
+  async listTeam(): Promise<{ data: TeamMember[]; migrated: boolean }> {
+    return adminFetch<{ data: TeamMember[]; migrated: boolean }>('/api/admin/team');
+  },
+
+  async createTeamMember(payload: TeamMemberInput): Promise<TeamMember> {
+    const res = await adminFetch<{ data: TeamMember }>('/api/admin/team', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async updateTeamMember(
+    id: number,
+    payload: Partial<TeamMemberInput>
+  ): Promise<TeamMember> {
+    const res = await adminFetch<{ data: TeamMember }>(`/api/admin/team/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async deleteTeamMember(id: number): Promise<void> {
+    await adminFetch(`/api/admin/team/${id}`, {
+      method: 'DELETE',
+    });
   },
 };

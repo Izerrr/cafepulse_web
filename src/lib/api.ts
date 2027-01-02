@@ -1,3 +1,4 @@
+import { TeamMember } from '@/lib/team';
 import {
   Cafe,
   CafeDetailResponse,
@@ -416,6 +417,18 @@ export const api = {
         data: Array<CafeReview & { cafe_name?: string }>;
       }>(`/api/reviews/recent?limit=${limit}`);
       return res?.data || [];
+    } catch {
+      return [];
+    }
+  },
+
+  // Fetch public team members from /api/public/team
+  async getPublicTeam(): Promise<TeamMember[]> {
+    try {
+      const res = await fetchWithFallback<{ status: string; data: TeamMember[] }>(
+        '/api/public/team'
+      );
+      return Array.isArray(res?.data) ? res.data : [];
     } catch {
       return [];
     }

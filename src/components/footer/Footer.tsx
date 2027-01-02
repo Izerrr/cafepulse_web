@@ -29,6 +29,30 @@ export default function Footer() {
           </div>
 
           <div className="flex flex-wrap items-center gap-4 text-xs">
+            <Link
+              href="/tentang"
+              className="text-roast-600 hover:text-crema-600 transition-colors font-medium"
+            >
+              Tentang &amp; Tim
+            </Link>
+            <Link
+              href="/changelog"
+              className="text-roast-600 hover:text-crema-600 transition-colors font-medium"
+            >
+              Changelog
+            </Link>
+            <Link
+              href="/syarat-ketentuan"
+              className="text-roast-600 hover:text-crema-600 transition-colors font-medium"
+            >
+              Syarat &amp; Ketentuan
+            </Link>
+            <Link
+              href="/privasi"
+              className="text-roast-600 hover:text-crema-600 transition-colors font-medium"
+            >
+              Privasi
+            </Link>
             <a
               href={COMMUNITY_FORM_LINKS.reviews}
               target="_blank"
@@ -36,14 +60,6 @@ export default function Footer() {
               className="text-roast-600 hover:text-crema-600 transition-colors font-medium"
             >
               Lapor Ulasan
-            </a>
-            <a
-              href={COMMUNITY_FORM_LINKS.catalog}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-roast-600 hover:text-crema-600 transition-colors font-medium"
-            >
-              Daftarkan Kafe
             </a>
             <Link
               href="/developers"
