@@ -22,7 +22,7 @@ interface OnlinesHeroProps {
 export default function OnlinesHero({
   onScrollToExplore,
   onOpenMapView,
-  totalCafes = 2,
+  totalCafes = 0,
   cafes = [],
   onToggleFocusMode,
 }: OnlinesHeroProps) {
@@ -46,7 +46,7 @@ export default function OnlinesHero({
   return (
     <section
       ref={heroRef}
-      className="relative w-full overflow-hidden bg-canvas-bg border-b border-canvas-border select-none py-10 sm:py-14 md:min-h-[calc(100svh-57px)] flex flex-col justify-center"
+      className="relative w-full overflow-hidden bg-canvas-bg select-none pt-10 pb-16 sm:pt-14 sm:pb-20 md:min-h-[calc(100svh-57px)] flex flex-col justify-center"
     >
       {/* 0. Subtle Surakarta Map Blueprint Overlay (Cartographic Radar Background) */}
       <div
@@ -119,7 +119,7 @@ export default function OnlinesHero({
             repeat: Infinity,
             ease: 'easeInOut',
           }}
-          className="hidden xl:flex absolute bottom-8 right-6 xl:right-10 z-10"
+          className="hidden xl:flex absolute bottom-16 right-6 xl:right-10 z-10"
         >
           <TypingCodeBlock cafes={cafes} />
         </motion.div>
@@ -182,7 +182,7 @@ export default function OnlinesHero({
               repeat: Infinity,
               ease: 'easeInOut',
             }}
-            className="hidden lg:flex absolute bottom-10 left-4 xl:left-10 z-10 comentario-figma__burbuja"
+            className="hidden lg:flex absolute bottom-16 left-4 xl:left-10 z-10 comentario-figma__burbuja"
           >
             <div className="relative w-8 h-8 shrink-0 rounded-full overflow-hidden border border-crema-300 shadow-xs">
               <Image
@@ -304,7 +304,7 @@ export default function OnlinesHero({
           <motion.div
             animate={{ y: [0, -4, 0] }}
             transition={{ duration: 6.5, repeat: Infinity, ease: 'easeInOut' }}
-            className="absolute bottom-28 left-8 xl:left-16 rounded-full bg-white/95 border border-canvas-border px-3.5 py-1.5 shadow-md backdrop-blur-md flex items-center gap-1.5 pointer-events-auto cursor-grab text-xs font-semibold text-roast-850"
+            className="absolute bottom-24 left-6 xl:left-10 rounded-full bg-white/95 border border-canvas-border px-3.5 py-1.5 shadow-md backdrop-blur-md flex items-center gap-1.5 pointer-events-auto cursor-grab text-xs font-semibold text-roast-850"
           >
             <BookOpen className="w-3.5 h-3.5 text-crema-500" />
             <span>Nyaman Nugas</span>
@@ -348,6 +348,11 @@ export default function OnlinesHero({
 
       </div>
 
+      {/* Smooth bottom fade into canvas-bg so Opsi 3 rounded workspace sheet overlaps cleanly */}
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] h-32 bg-gradient-to-b from-transparent via-canvas-bg/75 to-canvas-bg"
+        aria-hidden="true"
+      />
     </section>
   );
 }

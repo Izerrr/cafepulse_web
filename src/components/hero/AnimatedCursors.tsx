@@ -17,36 +17,36 @@ const CURSORS: CursorConfig[] = [
     id: 'penikmat-kopi',
     label: 'Kerja',
     color: '#C86237',
-    initialPos: { top: '68%', left: '16%' },
+    initialPos: { top: '62%', left: '22%' },
     path: [
-      [0, 0], [45, -35], [-20, -55], [35, -15], [-25, 20], [15, 18], [0, 0],
+      [0, 0], [22, -18], [-12, -24], [18, -8], [-14, 12], [8, 8], [0, 0],
     ],
   },
   {
     id: 'teman-ngobrol',
     label: 'Diskusi',
     color: '#D97706',
-    initialPos: { top: '20%', right: '14%' },
+    initialPos: { top: '22%', right: '20%' },
     path: [
-      [0, 0], [-45, -20], [-65, 25], [-25, 45], [20, 30], [35, 5], [0, 0],
+      [0, 0], [-24, -10], [-28, 16], [-12, 24], [14, 14], [16, 4], [0, 0],
     ],
   },
   {
     id: 'mahasiswa-nugas',
     label: 'Nugas',
     color: '#0284C7',
-    initialPos: { top: '14%', left: '24%' },
+    initialPos: { top: '16%', left: '22%' },
     path: [
-      [0, 0], [40, 22], [60, -10], [20, -28], [-25, -15], [-30, 10], [0, 0],
+      [0, 0], [24, 12], [28, -8], [10, -16], [-16, -10], [-18, 8], [0, 0],
     ],
   },
   {
     id: 'pencari-ketenangan',
     label: 'Fokus',
     color: '#10B981',
-    initialPos: { top: '56%', right: '18%' },
+    initialPos: { top: '56%', right: '22%' },
     path: [
-      [0, 0], [-40, -25], [-10, 35], [-55, 20], [15, 15], [20, -10], [0, 0],
+      [0, 0], [-22, -14], [-8, 18], [-26, 10], [12, 8], [10, -6], [0, 0],
     ],
   },
 ];
@@ -70,7 +70,8 @@ export default function AnimatedCursors({ cafes = [] }: AnimatedCursorsProps) {
   useEffect(() => {
     if (typeof window === 'undefined' || cafes.length === 0) return;
     const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-    if (!canHover) return;
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!canHover || prefersReduced) return;
 
     let animFrame: number;
     let startTime: number | null = null;

@@ -33,6 +33,7 @@ import AddCafeModal from '@/components/cafes/AddCafeModal';
 import EditCafeModal from '@/components/cafes/EditCafeModal';
 import { AddReviewModal } from '@/components/cafes/AddReviewModal';
 import SuggestCafeModal from '@/components/cafes/SuggestCafeModal';
+import AboutSection from '@/components/about/AboutSection';
 import { UserAccessModal } from '@/components/auth/UserAccessModal';
 import Footer from '@/components/footer/Footer';
 import { useBookmarks } from '@/hooks/useBookmarks';
@@ -160,6 +161,10 @@ export default function HomePage() {
   });
 
   const allCafes = useMemo(() => cafeResponse?.data || [], [cafeResponse?.data]);
+  const auditedCount = useMemo(
+    () => allCafes.filter((c) => Boolean(c.amenities)).length,
+    [allCafes]
+  );
 
   const districtCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -338,12 +343,26 @@ export default function HomePage() {
         onToggleFocusMode={handleToggleFocusMode}
       />
 
-      {/* Explorer Workspace: Sticky Left Filter Sidebar (Desktop) + Slide-Up Filter Sheet (Mobile) */}
+      {/* Explorer Workspace: Opsi 3 rounded overlapping sheet pulling up gently over the Hero fade */}
       <div
         ref={exploreRef}
-        className="scroll-mt-14 mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8"
+        className="relative z-10 -mt-12 scroll-mt-14 rounded-t-[32px] border-t border-canvas-border bg-canvas-bg shadow-[0_-16px_40px_rgba(30,23,20,0.06)]"
       >
-        <div className="grid grid-cols-1 lg:grid-cols-[264px_1fr] gap-6 items-start">
+        <div className="mx-auto max-w-7xl px-4 pb-14 pt-8 sm:px-6 lg:px-8">
+          <div className="mb-6 flex flex-col gap-1.5 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-crema-600">
+                Surakarta &middot; Direktori Peta
+              </p>
+              <h2 className="mt-1 text-xl font-bold tracking-tight text-roast-900 sm:text-2xl">
+                Jelajahi Kafe di Surakarta
+              </h2>
+            </div>
+            <p className="text-xs text-roast-500">
+              Saring jam buka, area, dan fasilitas kerja dari panel filter.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-[264px_1fr] gap-6 items-start">
           <FilterSidebar
             filters={filters}
             onChange={setFilters}
@@ -644,7 +663,14 @@ export default function HomePage() {
             )}
           </div>
         </div>
+        </div>
       </div>
+
+      <AboutSection
+        totalCafes={allCafes.length}
+        auditedCount={auditedCount}
+        onOpenSuggestModal={() => setIsSuggestModalOpen(true)}
+      />
 
       <CafeDetailModal
         cafe={selectedCafe}
