@@ -3,10 +3,45 @@ export type WifiStability = 'EXCELLENT' | 'FAIR' | 'POOR';
 export type PlugScore = 'PLENTY' | 'LIMITED' | 'NONE';
 export type NoiseLevel = 'QUIET' | 'MODERATE' | 'NOISY';
 export type CafeCluster =
+  | 'COFFEE_SHOP'
   | 'SPECIALTY_COFFEE'
   | 'WARKOP_WEDANGAN'
   | 'COFFEE_EATERY'
+  | 'BAKERY_DESSERT'
   | 'COWORKING_STUDY';
+export type CapacityTier = 'SMALL' | 'MEDIUM' | 'LARGE';
+export type ParkLevel = 'NONE' | 'LIMITED' | 'SPACIOUS';
+
+export interface PriceRange {
+  min: number;
+  max: number;
+}
+
+export interface CafePhoto {
+  url: string;
+  tag?: string | null;
+  caption?: string | null;
+  credit?: string | null;
+}
+
+export interface CafeSpecsDetail {
+  price?: {
+    drink?: PriceRange | null;
+    food?: PriceRange | null;
+    pastry?: PriceRange | null;
+  };
+  seating_zones?: string[];
+  capacity_tier?: CapacityTier | null;
+  zone_notes?: string | null;
+  plug_details?: string[];
+  smoking_areas?: string[];
+  parking?: {
+    motor?: ParkLevel | null;
+    car?: ParkLevel | null;
+  };
+  has_toilet_clean?: boolean;
+  photos?: CafePhoto[];
+}
 export type ModerationStatus = 'pending' | 'audited' | 'rejected';
 export type WifiPolicy = 'FREE' | 'VOUCHER' | 'TIME_LIMITED';
 export type SeatingType = 'SOFA' | 'WOODEN' | 'BAR' | 'OUTDOOR' | 'MIXED';
@@ -44,6 +79,7 @@ export interface CafeAmenities {
   has_outdoor: boolean;
   air_conditioned: boolean;
   has_prayer_room: boolean;
+  specs_detail?: CafeSpecsDetail | null;
   updated_at?: string;
 }
 

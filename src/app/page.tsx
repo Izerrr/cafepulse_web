@@ -475,9 +475,11 @@ export default function HomePage() {
                 className="rounded-full border border-canvas-border bg-white px-3 py-1 text-xs font-medium text-roast-700 focus:border-crema-500 focus:outline-none"
               >
                 <option value="ALL">Semua Klaster</option>
-                <option value="SPECIALTY_COFFEE">Specialty Coffee</option>
-                <option value="WARKOP_WEDANGAN">Warkop &amp; Wedangan</option>
+                <option value="COFFEE_SHOP">Kafe Umum / Nongkrong</option>
+                <option value="SPECIALTY_COFFEE">Specialty / Slow Bar</option>
+                <option value="WARKOP_WEDANGAN">Warkop / Wedangan</option>
                 <option value="COFFEE_EATERY">Coffee &amp; Eatery</option>
+                <option value="BAKERY_DESSERT">Bakery / Pastry / Non-Kopi</option>
                 <option value="COWORKING_STUDY">Coworking / Study</option>
               </select>
 

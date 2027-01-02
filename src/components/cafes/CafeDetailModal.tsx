@@ -13,13 +13,16 @@ import {
 import { Cafe } from '@/types/cafe';
 import CrowdPulseBar from '@/components/cafes/CrowdPulseBar';
 import {
+  CAPACITY_LABELS,
   CROWD_LABELS,
+  PARK_LEVEL_LABELS,
   PARKING_INFO_LABELS,
   PRICE_TIER_LABELS,
   SEATING_TYPE_LABELS,
   SMOKING_AREA_LABELS,
   WIFI_POLICY_LABELS,
   formatEnumLabel,
+  formatPriceRange,
 } from '@/lib/labels';
 import {
   X,
@@ -482,6 +485,72 @@ export default function CafeDetailModal({
                     {amenities.live_music_schedule ? ` · ${amenities.live_music_schedule}` : ''}
                   </span>
                 </div>
+              )}
+              {amenities?.specs_detail && (
+                <>
+                  {amenities.specs_detail.price?.drink && (
+                    <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
+                      <span>☕</span>
+                      <span>Minuman: {formatPriceRange(amenities.specs_detail.price.drink)}</span>
+                    </div>
+                  )}
+                  {amenities.specs_detail.price?.food && (
+                    <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
+                      <span>🍽️</span>
+                      <span>Makanan: {formatPriceRange(amenities.specs_detail.price.food)}</span>
+                    </div>
+                  )}
+                  {amenities.specs_detail.price?.pastry && (
+                    <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
+                      <span>🥐</span>
+                      <span>Pastry: {formatPriceRange(amenities.specs_detail.price.pastry)}</span>
+                    </div>
+                  )}
+                  {amenities.specs_detail.capacity_tier && (
+                    <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
+                      <span>📐</span>
+                      <span>
+                        {formatEnumLabel(CAPACITY_LABELS, amenities.specs_detail.capacity_tier)}
+                        {amenities.specs_detail.zone_notes ? ` · ${amenities.specs_detail.zone_notes}` : ''}
+                      </span>
+                    </div>
+                  )}
+                  {(amenities.specs_detail.parking?.motor || amenities.specs_detail.parking?.car) && (
+                    <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium sm:col-span-2">
+                      <span>🅿️</span>
+                      <span>
+                        {[
+                          amenities.specs_detail.parking?.motor
+                            ? `Motor: ${formatEnumLabel(PARK_LEVEL_LABELS, amenities.specs_detail.parking.motor)}`
+                            : '',
+                          amenities.specs_detail.parking?.car
+                            ? `Mobil: ${formatEnumLabel(PARK_LEVEL_LABELS, amenities.specs_detail.parking.car)}`
+                            : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </div>
+                  )}
+                  {amenities.specs_detail.seating_zones && amenities.specs_detail.seating_zones.length > 0 && (
+                    <div className="rounded-xl border border-canvas-border bg-white p-3 text-roast-900 sm:col-span-3">
+                      <span className="font-semibold text-roast-500 mr-1.5">Area duduk:</span>
+                      <span>{amenities.specs_detail.seating_zones.join(', ')}</span>
+                    </div>
+                  )}
+                  {amenities.specs_detail.plug_details && amenities.specs_detail.plug_details.length > 0 && (
+                    <div className="rounded-xl border border-canvas-border bg-white p-3 text-roast-900 sm:col-span-3">
+                      <span className="font-semibold text-roast-500 mr-1.5">Colokan:</span>
+                      <span>{amenities.specs_detail.plug_details.join(', ')}</span>
+                    </div>
+                  )}
+                  {amenities.specs_detail.smoking_areas && amenities.specs_detail.smoking_areas.length > 0 && (
+                    <div className="rounded-xl border border-canvas-border bg-white p-3 text-roast-900 sm:col-span-3">
+                      <span className="font-semibold text-roast-500 mr-1.5">Merokok / Vape:</span>
+                      <span>{amenities.specs_detail.smoking_areas.join(', ')}</span>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
