@@ -2,9 +2,14 @@ import type { Metadata } from 'next';
 import './globals.css';
 import QueryProvider from '@/components/providers/QueryProvider';
 
+const isNonProduction = Boolean(
+  process.env.VERCEL_ENV && process.env.VERCEL_ENV !== 'production'
+);
+
 export const metadata: Metadata = {
   metadataBase: new URL('https://cafepulse.izerworks.my.id'),
   title: 'cafepulse. — Direktori Ruang Kerja & Kafe Ramah Laptop di Surakarta',
+  robots: isNonProduction ? { index: false, follow: false } : undefined,
   description:
     'Direktori independen kafe ramah kerja di Surakarta. Dilengkapi data uji kecepatan Wi-Fi, ketersediaan colokan per meja, dan tingkat kebisingan lapangan.',
   keywords: [

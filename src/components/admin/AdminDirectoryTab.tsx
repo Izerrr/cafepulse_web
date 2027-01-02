@@ -24,9 +24,21 @@ interface AdminDirectoryTabProps {
   completenessMap: Record<string, number>;
   initialFilter: DirectoryQuickFilter;
   onClearInitialFilter?: () => void;
-  onEditCafe: (cafe: Cafe) => void;
+  onEditCafe: (cafe: Cafe, queueIds?: number[]) => void;
   onRefresh: (scope?: 'directory' | 'reviews' | 'all') => Promise<void>;
   flash: (msg: string) => void;
+}
+
+const PAGE_SIZE = 30;
+const DEFAULT_SOLO_LAT = -7.5694;
+const DEFAULT_SOLO_LNG = 110.8251;
+
+function isDefaultSoloPin(c: Cafe): boolean {
+  if (!Number.isFinite(c.latitude) || !Number.isFinite(c.longitude)) return true;
+  return (
+    Math.abs(c.latitude - DEFAULT_SOLO_LAT) < 0.0005 &&
+    Math.abs(c.longitude - DEFAULT_SOLO_LNG) < 0.0005
+  );
 }
 
 type SortKey = 'name' | 'completeness_asc' | 'audit_oldest' | 'reviews_desc';
@@ -61,16 +73,91 @@ export default function AdminDirectoryTab({
   const [search, setSearch] = useState('');
   const [quickFilter, setQuickFilter] = useState<DirectoryQuickFilter>(initialFilter);
   const [clusterFilter, setClusterFilter] = useState<string>('ALL');
+  const [districtFilter, setDistrictFilter] = useState<string>('ALL');
+  const [page, setPage] = useState(1);
   const [sortBy, setSortBy] = useState<SortKey>('name');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [confirmBulkAction, setConfirmBulkAction] = useState<'audited' | 'rejected' | 'pending' | 'delete' | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [confirmDeleteReviewId, setConfirmDeleteReviewId] = useState<number | null>(null);
   const [reviewCafeFilter, setReviewCafeFilter] = useState<string>('ALL');
+
+  const districtOptions = useMemo(() => {
+    const uniq = new Set<string>();
+    for (const c of cafes) {
+      if (c.district && c.district.trim()) uniq.add(c.district.trim());
+    }
+    return Array.from(uniq).sort((a, b) => a.localeCompare(b, 'id'));
+  }, [cafes]);
+
+  const runBulkDelete = async () => {
+    if (selectedIds.length === 0) return;
+    if (confirmBulkAction !== 'delete') {
+      setConfirmBulkAction('delete');
+      setTimeout(() => {
+        setConfirmBulkAction((curr) => (curr === 'delete' ? null : curr));
+      }, 4000);
+      return;
+    }
+    setBulkBusy(true);
+    setConfirmBulkAction(null);
+    try {
+      const CHUNK = 80;
+      let totalDeleted = 0;
+      for (let i = 0; i < selectedIds.length; i += CHUNK) {
+        const res = await adminApi.bulkDelete(selectedIds.slice(i, i + CHUNK));
+        totalDeleted += res.deleted || 0;
+      }
+      setSelectedIds([]);
+      flash(`${totalDeleted} kafe dihapus permanen.`);
+      await onRefresh('all');
+    } catch (err: unknown) {
+      flash(err instanceof Error ? err.message : 'Gagal menghapus bulk kafe.');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const runBulkModerate = async (targetStatus: 'audited' | 'rejected' | 'pending') => {
+    if (selectedIds.length === 0) return;
+    if (selectedIds.length >= 10 && confirmBulkAction !== targetStatus) {
+      setConfirmBulkAction(targetStatus);
+      setTimeout(() => {
+        setConfirmBulkAction((curr) => (curr === targetStatus ? null : curr));
+      }, 4000);
+      return;
+    }
+    setBulkBusy(true);
+    setConfirmBulkAction(null);
+    try {
+      const CHUNK = 80;
+      let totalUpdated = 0;
+      for (let i = 0; i < selectedIds.length; i += CHUNK) {
+        const res = await adminApi.bulkModerate(selectedIds.slice(i, i + CHUNK), targetStatus);
+        totalUpdated += res.updated || 0;
+      }
+      setSelectedIds([]);
+      const label =
+        targetStatus === 'audited'
+          ? 'disetujui & tayang'
+          : targetStatus === 'rejected'
+          ? 'ditolak'
+          : 'dipindah ke antrean pending';
+      flash(`${totalUpdated} kafe ${label}.`);
+      await onRefresh('all');
+    } catch (err: unknown) {
+      flash(err instanceof Error ? err.message : 'Gagal menjalankan aksi bulk.');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const activeFilter = quickFilter;
 
   const setFilter = (f: DirectoryQuickFilter) => {
     setQuickFilter(f);
+    setPage(1);
     if (f !== initialFilter) onClearInitialFilter?.();
   };
 
@@ -85,9 +172,14 @@ export default function AdminDirectoryTab({
       if (clusterFilter !== 'ALL' && (c.cluster || 'UNASSIGNED') !== clusterFilter) {
         return false;
       }
+      if (districtFilter !== 'ALL' && (c.district || '').trim().toLowerCase() !== districtFilter.toLowerCase()) {
+        return false;
+      }
       const status = c.moderation_status || (c.is_active ? 'audited' : 'pending');
       if (activeFilter === 'pending' && status !== 'pending') return false;
       if (activeFilter === 'rejected' && status !== 'rejected') return false;
+      if (activeFilter === 'unsafaried' && Boolean(c.amenities)) return false;
+      if (activeFilter === 'default_pin' && !isDefaultSoloPin(c)) return false;
       if (activeFilter === 'low_completeness' && (completenessMap[String(c.id)] ?? 0) >= 70) return false;
       if (activeFilter === 'stale' && !isStaleOver90d(c.last_audited_at)) return false;
       if (activeFilter === 'no_wifi' && c.amenities?.has_wifi !== false) return false;
@@ -107,7 +199,15 @@ export default function AdminDirectoryTab({
       return a.name.localeCompare(b.name, 'id');
     });
     return list;
-  }, [cafes, search, clusterFilter, activeFilter, sortBy, completenessMap]);
+  }, [cafes, search, clusterFilter, districtFilter, activeFilter, sortBy, completenessMap]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredCafes.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedCafes = useMemo(
+    () => filteredCafes.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filteredCafes, safePage]
+  );
+  const filteredQueueIds = useMemo(() => filteredCafes.map((c) => c.id), [filteredCafes]);
 
   const filteredReviews = useMemo(() => {
     if (reviewCafeFilter === 'ALL') return reviews;
@@ -188,9 +288,11 @@ export default function AdminDirectoryTab({
 
   const filterChips: Array<{ id: DirectoryQuickFilter; label: string }> = [
     { id: 'all', label: 'Semua' },
+    { id: 'unsafaried', label: 'Belum Disafari' },
+    { id: 'default_pin', label: 'Pin Default' },
+    { id: 'pending', label: 'Pending' },
     { id: 'low_completeness', label: 'Data <70%' },
     { id: 'stale', label: 'Stale >90h' },
-    { id: 'pending', label: 'Pending' },
     { id: 'rejected', label: 'Rejected' },
     { id: 'no_wifi', label: 'Tanpa Wi-Fi' },
     { id: 'live_music', label: 'Live Music' },
@@ -216,14 +318,35 @@ export default function AdminDirectoryTab({
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Cari nama/alamat/kecamatan..."
                 className="rounded-full border border-canvas-border bg-canvas-surface pl-8 pr-3 py-1.5 text-xs focus:border-crema-500 focus:outline-none"
               />
             </div>
             <select
+              value={districtFilter}
+              onChange={(e) => {
+                setDistrictFilter(e.target.value);
+                setPage(1);
+              }}
+              className="rounded-full border border-canvas-border bg-canvas-surface px-3 py-1.5 text-xs"
+            >
+              <option value="ALL">Semua Kecamatan</option>
+              {districtOptions.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+            <select
               value={clusterFilter}
-              onChange={(e) => setClusterFilter(e.target.value)}
+              onChange={(e) => {
+                setClusterFilter(e.target.value);
+                setPage(1);
+              }}
               className="rounded-full border border-canvas-border bg-canvas-surface px-3 py-1.5 text-xs"
             >
               <option value="ALL">Semua Klaster</option>
@@ -279,44 +402,88 @@ export default function AdminDirectoryTab({
           ))}
         </div>
 
-        {selectedIds.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-crema-200 bg-crema-50 px-3.5 py-2 text-xs">
-            <span className="font-semibold text-roast-900">
-              {selectedIds.length} kafe terpilih
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  await adminApi.bulkModerate(selectedIds, 'audited');
-                  setSelectedIds([]);
-                  flash('Kafe terpilih disetujui & tayang.');
-                  await onRefresh('all');
+        {filteredCafes.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-canvas-border bg-canvas-surface px-3.5 py-2 text-xs">
+            <label className="inline-flex items-center gap-2 font-medium text-roast-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={
+                  filteredCafes.length > 0 &&
+                  filteredCafes.every((c) => selectedIds.includes(c.id))
+                }
+                onChange={(e) => {
+                  if (e.target.checked) {
+                    setSelectedIds(filteredCafes.map((c) => c.id));
+                  } else {
+                    setSelectedIds([]);
+                    setConfirmBulkAction(null);
+                  }
                 }}
-                className="rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-white"
-              >
-                Setujui
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await adminApi.bulkModerate(selectedIds, 'pending');
-                  setSelectedIds([]);
-                  flash('Kafe terpilih dipindah ke antrean audit.');
-                  await onRefresh('all');
-                }}
-                className="rounded-full border border-canvas-border bg-white px-3 py-1 text-[11px] font-semibold text-roast-800"
-              >
-                Audit Ulang
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedIds([])}
-                className="text-[11px] text-roast-500 underline"
-              >
-                Batal
-              </button>
-            </div>
+                className="accent-crema-500"
+              />
+              <span>Pilih semua ({filteredCafes.length})</span>
+            </label>
+            {selectedIds.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono font-bold text-roast-900">
+                  {selectedIds.length} terpilih
+                </span>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void runBulkModerate('audited')}
+                  className="rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  {confirmBulkAction === 'audited'
+                    ? `Yakin Setujui ${selectedIds.length}?`
+                    : 'Setujui Semua'}
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void runBulkModerate('pending')}
+                  className="rounded-full border border-canvas-border bg-white px-3 py-1 text-[11px] font-semibold text-roast-800 hover:border-crema-500 disabled:opacity-50"
+                >
+                  {confirmBulkAction === 'pending'
+                    ? `Yakin Pending ${selectedIds.length}?`
+                    : 'Pending'}
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void runBulkModerate('rejected')}
+                  className="rounded-full border border-rose-300 bg-rose-50 px-3 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-600 hover:text-white disabled:opacity-50"
+                >
+                  {confirmBulkAction === 'rejected'
+                    ? `Yakin Tolak ${selectedIds.length}?`
+                    : 'Tolak Semua'}
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void runBulkDelete()}
+                  className={`rounded-full border px-3 py-1 text-[11px] font-semibold disabled:opacity-50 ${
+                    confirmBulkAction === 'delete'
+                      ? 'border-rose-700 bg-rose-700 text-white'
+                      : 'border-rose-200 text-rose-600 hover:bg-rose-50'
+                  }`}
+                >
+                  {confirmBulkAction === 'delete'
+                    ? `Yakin Hapus ${selectedIds.length}?`
+                    : 'Hapus'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedIds([]);
+                    setConfirmBulkAction(null);
+                  }}
+                  className="text-[11px] text-roast-500 underline"
+                >
+                  Batal
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -328,7 +495,7 @@ export default function AdminDirectoryTab({
           <>
             {/* Mobile Card Stack */}
             <div className="grid grid-cols-1 gap-3 md:hidden">
-              {filteredCafes.map((c) => {
+              {pagedCafes.map((c) => {
                 const checked = selectedIds.includes(c.id);
                 const isConfirming = confirmDeleteId === c.id;
                 const comp = getComp(c);
@@ -374,7 +541,7 @@ export default function AdminDirectoryTab({
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <button
                         type="button"
-                        onClick={() => onEditCafe(c)}
+                        onClick={() => onEditCafe(c, filteredQueueIds)}
                         className="inline-flex flex-1 items-center justify-center gap-1 rounded-full bg-roast-900 py-2 text-[11px] font-semibold text-white"
                       >
                         <Pencil className="h-3 w-3" />
@@ -430,7 +597,25 @@ export default function AdminDirectoryTab({
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-canvas-border text-[11px] font-mono text-roast-500">
-                    <th className="py-2 pr-2 w-8"></th>
+                    <th className="py-2 pr-2 w-8">
+                      <input
+                        type="checkbox"
+                        aria-label="Pilih semua kafe terfilter"
+                        checked={
+                          filteredCafes.length > 0 &&
+                          filteredCafes.every((c) => selectedIds.includes(c.id))
+                        }
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedIds(filteredCafes.map((c) => c.id));
+                          } else {
+                            setSelectedIds([]);
+                            setConfirmBulkAction(null);
+                          }
+                        }}
+                        className="accent-crema-500"
+                      />
+                    </th>
                     <th className="py-2 pr-3">Nama</th>
                     <th className="py-2 pr-3">Klaster</th>
                     <th className="py-2 pr-3">Data</th>
@@ -440,7 +625,7 @@ export default function AdminDirectoryTab({
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredCafes.map((c) => {
+                  {pagedCafes.map((c) => {
                     const checked = selectedIds.includes(c.id);
                     const isConfirming = confirmDeleteId === c.id;
                     const comp = getComp(c);
@@ -501,7 +686,7 @@ export default function AdminDirectoryTab({
                         <td className="py-2.5 text-right whitespace-nowrap space-x-1.5">
                           <button
                             type="button"
-                            onClick={() => onEditCafe(c)}
+                            onClick={() => onEditCafe(c, filteredQueueIds)}
                             className="inline-flex items-center gap-1 rounded-full bg-roast-900 px-3 py-1 text-[11px] font-semibold text-white hover:bg-crema-500"
                           >
                             <Pencil className="h-3 w-3" />
@@ -554,6 +739,36 @@ export default function AdminDirectoryTab({
                 </tbody>
               </table>
             </div>
+
+            {totalPages > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-canvas-border pt-3 text-xs">
+                <span className="font-mono text-[11px] text-roast-500">
+                  Menampilkan {(safePage - 1) * PAGE_SIZE + 1}–
+                  {Math.min(safePage * PAGE_SIZE, filteredCafes.length)} dari {filteredCafes.length} kafe
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="rounded-full border border-canvas-border bg-white px-3 py-1 text-[11px] font-semibold text-roast-800 disabled:opacity-40"
+                  >
+                    ← Prev
+                  </button>
+                  <span className="font-mono text-[11px] text-roast-700 px-2">
+                    {safePage} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="rounded-full border border-canvas-border bg-white px-3 py-1 text-[11px] font-semibold text-roast-800 disabled:opacity-40"
+                  >
+                    Next →
+                  </button>
+                </div>
+              </div>
+            )}
           </>
         )}
       </section>

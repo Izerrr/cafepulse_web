@@ -20,6 +20,7 @@ export interface AdminAnalytics {
   avg_wifi_mbps: number | null;
   avg_completeness_pct: number;
   low_completeness_count?: number;
+  unsafaried_count?: number;
   completeness_by_cafe_id?: Record<string, number>;
   data_coverage?: {
     wifi_measured: number;
@@ -316,6 +317,13 @@ export const adminApi = {
     return adminFetch('/api/admin/cafes/bulk-moderate', {
       method: 'POST',
       body: JSON.stringify({ ids, moderation_status }),
+    });
+  },
+
+  async bulkDelete(ids: number[]): Promise<{ deleted: number }> {
+    return adminFetch('/api/admin/cafes/bulk-delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
     });
   },
 

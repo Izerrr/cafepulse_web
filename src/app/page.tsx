@@ -66,6 +66,8 @@ const initialFilters: FilterState = {
 
 type ViewMode = 'both' | 'map' | 'grid';
 
+const GRID_PAGE_SIZE = 24;
+
 export default function HomePage() {
   const [filters, setFilters] = useState<FilterState>(initialFilters);
   const [currentMood, setCurrentMood] = useState<MoodMode>('ALL');
@@ -75,6 +77,11 @@ export default function HomePage() {
   const [liveMusicFilter, setLiveMusicFilter] = useState<'ALL' | 'WITH' | 'WITHOUT'>('ALL');
   const [clusterFilter, setClusterFilter] = useState<'ALL' | CafeCluster>('ALL');
   const [priceFilter, setPriceFilter] = useState<'ALL' | PriceTier>('ALL');
+  const [districtFilter, setDistrictFilter] = useState<string>('ALL');
+  const [pagination, setPagination] = useState<{ key: string; count: number }>({
+    key: '',
+    count: GRID_PAGE_SIZE,
+  });
   const [viewMode, setViewMode] = useState<ViewMode>('both');
 
   const [selectedCafe, setSelectedCafe] = useState<Cafe | null>(null);
@@ -173,6 +180,15 @@ export default function HomePage() {
 
   const allCafes = useMemo(() => cafeResponse?.data || [], [cafeResponse?.data]);
 
+  const districtOptions = useMemo(() => {
+    const seen = new Set<string>();
+    for (const c of allCafes) {
+      const d = c.district?.trim();
+      if (d) seen.add(d);
+    }
+    return Array.from(seen).sort((a, b) => a.localeCompare(b, 'id'));
+  }, [allCafes]);
+
   const downloadBookmarksFile = (json: string) => {
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -208,6 +224,7 @@ export default function HomePage() {
       setLiveMusicFilter('ALL');
       setClusterFilter('ALL');
       setPriceFilter('ALL');
+      setDistrictFilter('ALL');
     } else if (mood === 'DEEP_WORK') {
       setFilters({
         ...initialFilters,
@@ -269,11 +286,18 @@ export default function HomePage() {
         return false;
       }
 
+      if (
+        districtFilter !== 'ALL' &&
+        (cafe.district || '').trim().toLowerCase() !== districtFilter.toLowerCase()
+      ) {
+        return false;
+      }
+
       const amenities = cafe.amenities;
-      if (wifiFilter === 'HAS_WIFI' && amenities?.has_wifi === false) return false;
-      if (wifiFilter === 'NO_WIFI' && amenities?.has_wifi !== false) return false;
+      if (wifiFilter === 'HAS_WIFI' && (!amenities || amenities.has_wifi === false)) return false;
+      if (wifiFilter === 'NO_WIFI' && (!amenities || amenities.has_wifi !== false)) return false;
       if (liveMusicFilter === 'WITH' && !amenities?.has_live_music) return false;
-      if (liveMusicFilter === 'WITHOUT' && amenities?.has_live_music) return false;
+      if (liveMusicFilter === 'WITHOUT' && (!amenities || amenities.has_live_music)) return false;
 
       const requiresAmenity =
         filters.minWifiSpeed > 0 ||
@@ -299,7 +323,29 @@ export default function HomePage() {
 
       return true;
     });
-  }, [allCafes, filters, currentMood, bookmarkedIds, openNowOnly, lateNightOnly, wifiFilter, liveMusicFilter, clusterFilter, priceFilter]);
+  }, [allCafes, filters, currentMood, bookmarkedIds, openNowOnly, lateNightOnly, wifiFilter, liveMusicFilter, clusterFilter, priceFilter, districtFilter]);
+
+  const filterKey = useMemo(
+    () =>
+      JSON.stringify([
+        filters,
+        currentMood,
+        openNowOnly,
+        lateNightOnly,
+        wifiFilter,
+        liveMusicFilter,
+        clusterFilter,
+        priceFilter,
+        districtFilter,
+      ]),
+    [filters, currentMood, openNowOnly, lateNightOnly, wifiFilter, liveMusicFilter, clusterFilter, priceFilter, districtFilter]
+  );
+  const visibleCount = pagination.key === filterKey ? pagination.count : GRID_PAGE_SIZE;
+  const visibleCafes = useMemo(
+    () => filteredCafes.slice(0, visibleCount),
+    [filteredCafes, visibleCount]
+  );
+  const remainingCafes = Math.max(0, filteredCafes.length - visibleCafes.length);
 
   const hasExtraFilters =
     openNowOnly ||
@@ -308,6 +354,7 @@ export default function HomePage() {
     liveMusicFilter !== 'ALL' ||
     clusterFilter !== 'ALL' ||
     priceFilter !== 'ALL' ||
+    districtFilter !== 'ALL' ||
     currentMood !== 'ALL';
 
   const resetAllFilters = () => {
@@ -319,6 +366,7 @@ export default function HomePage() {
     setLiveMusicFilter('ALL');
     setClusterFilter('ALL');
     setPriceFilter('ALL');
+    setDistrictFilter('ALL');
   };
 
   const reviewsEnabled = publicSettings?.public_reviews_enabled !== false;
@@ -405,6 +453,20 @@ export default function HomePage() {
               >
                 <span>24 Jam / Malam</span>
               </button>
+
+              <select
+                value={districtFilter}
+                onChange={(e) => setDistrictFilter(e.target.value)}
+                aria-label="Filter kecamatan atau area"
+                className="rounded-full border border-canvas-border bg-white px-3 py-1 text-xs font-medium text-roast-700 focus:border-crema-500 focus:outline-none"
+              >
+                <option value="ALL">Semua Kecamatan</option>
+                {districtOptions.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
 
               <select
                 value={clusterFilter}
@@ -618,20 +680,45 @@ export default function HomePage() {
                       </div>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                      {filteredCafes.map((cafe) => (
-                        <CafeCard
-                          key={cafe.id}
-                          cafe={cafe}
-                          onExplore={handleSelectCafe}
-                          onEdit={handleRequestEdit}
-                          onReview={reviewsEnabled ? (c) => setReviewingCafe(c) : undefined}
-                          isBookmarked={isBookmarked(cafe.id)}
-                          onToggleBookmark={toggleBookmark}
-                          isCurator={isCurator}
-                        />
-                      ))}
-                    </div>
+                    <>
+                      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                        {visibleCafes.map((cafe) => (
+                          <CafeCard
+                            key={cafe.id}
+                            cafe={cafe}
+                            onExplore={handleSelectCafe}
+                            onEdit={handleRequestEdit}
+                            onReview={reviewsEnabled ? (c) => setReviewingCafe(c) : undefined}
+                            isBookmarked={isBookmarked(cafe.id)}
+                            onToggleBookmark={toggleBookmark}
+                            isCurator={isCurator}
+                          />
+                        ))}
+                      </div>
+
+                      {remainingCafes > 0 && (
+                        <div className="flex flex-col items-center gap-2 pt-4">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPagination({
+                                key: filterKey,
+                                count: visibleCount + GRID_PAGE_SIZE,
+                              })
+                            }
+                            className="inline-flex items-center gap-2 rounded-full border border-canvas-border bg-white px-6 py-2.5 text-xs font-semibold text-roast-900 shadow-xs transition-all hover:border-crema-500 hover:bg-canvas-surface"
+                          >
+                            <span>Muat Lebih Banyak</span>
+                            <span className="font-mono text-roast-500">
+                              (sisa {remainingCafes})
+                            </span>
+                          </button>
+                          <p className="text-[11px] font-mono text-roast-400">
+                            Menampilkan {visibleCafes.length} dari {filteredCafes.length} tempat
+                          </p>
+                        </div>
+                      )}
+                    </>
                   )}
                 </section>
               )}

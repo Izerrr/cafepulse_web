@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { X, Save } from 'lucide-react';
+import { X, Save, LocateFixed, ArrowRight } from 'lucide-react';
 import { Cafe } from '@/types/cafe';
 import { adminApi } from '@/lib/adminApi';
 import MiniPinMap from '@/components/admin/MiniPinMap';
@@ -9,19 +9,35 @@ import MiniPinMap from '@/components/admin/MiniPinMap';
 interface AdminEditDrawerProps {
   cafe: Cafe | null;
   onClose: () => void;
-  onSaved: (message: string) => void;
+  onSaved: (message: string, moveNext?: boolean) => void;
+  hasNext?: boolean;
 }
+
+const SAFARI_NAME_KEY = 'cafepulse_safari_member_name';
 
 function AdminEditDrawerContent({
   cafe,
   onClose,
   onSaved,
+  hasNext = false,
 }: {
   cafe: Cafe;
   onClose: () => void;
-  onSaved: (message: string) => void;
+  onSaved: (message: string, moveNext?: boolean) => void;
+  hasNext?: boolean;
 }) {
   const [saving, setSaving] = useState(false);
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [recordedBy, setRecordedBy] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      return localStorage.getItem(SAFARI_NAME_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [pinLinkInput, setPinLinkInput] = useState('');
+  const [pinParsing, setPinParsing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const am = cafe.amenities;
 
@@ -65,8 +81,7 @@ function AdminEditDrawerContent({
     };
   }, [onClose]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (moveNext = false) => {
     setSaving(true);
     setErrorMsg(null);
     try {
@@ -76,6 +91,14 @@ function AdminEditDrawerContent({
         setErrorMsg('Latitude dan Longitude harus angka valid.');
         setSaving(false);
         return;
+      }
+      const cleanRecorder = recordedBy.trim();
+      if (cleanRecorder) {
+        try {
+          localStorage.setItem(SAFARI_NAME_KEY, cleanRecorder);
+        } catch {
+          // ignore storage errors
+        }
       }
       await adminApi.updateCafe(cafe.id, {
         name: form.name.trim(),
@@ -88,6 +111,7 @@ function AdminEditDrawerContent({
         crowd_density: form.crowd_density,
         moderation_status: form.moderation_status,
         is_active: form.moderation_status === 'audited',
+        recorded_by: cleanRecorder || undefined,
         amenities: {
           has_wifi: form.has_wifi,
           wifi_speed_mbps: form.has_wifi ? Number(form.wifi_speed_mbps) || 0 : 0,
@@ -106,13 +130,42 @@ function AdminEditDrawerContent({
           has_prayer_room: form.has_prayer_room,
         },
       });
-      onSaved(`'${form.name}' berhasil diperbarui.`);
-      onClose();
+      onSaved(`'${form.name}' berhasil diperbarui.`, moveNext);
+      if (!moveNext) onClose();
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan perubahan.');
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await handleSave(false);
+  };
+
+  const handleUseCurrentGps = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setErrorMsg('Browser ini tidak mendukung GPS / Geolocation.');
+      return;
+    }
+    setGpsLoading(true);
+    setErrorMsg(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setForm((prev) => ({
+          ...prev,
+          latitude: pos.coords.latitude.toFixed(6),
+          longitude: pos.coords.longitude.toFixed(6),
+        }));
+        setGpsLoading(false);
+      },
+      (err) => {
+        setErrorMsg(`Gagal mengambil GPS: ${err.message}. Pastikan izin lokasi aktif.`);
+        setGpsLoading(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
   };
 
   return (
@@ -212,6 +265,69 @@ function AdminEditDrawerContent({
                 className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2 font-mono"
               />
             </label>
+
+            <div className="sm:col-span-2 rounded-xl border border-canvas-border bg-canvas-surface p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-roast-800">
+                  Safari Pin: GPS HP / Link Maps
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={gpsLoading}
+                    onClick={handleUseCurrentGps}
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                  >
+                    <LocateFixed className="h-3 w-3" />
+                    <span>{gpsLoading ? 'Mencari...' : 'Lokasi Saya'}</span>
+                  </button>
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${form.name} ${form.district || ''} Surakarta`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-mono text-crema-600 hover:underline"
+                  >
+                    Cari Maps ↗
+                  </a>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={pinLinkInput}
+                  onChange={(e) => setPinLinkInput(e.target.value)}
+                  placeholder="https://maps.app.goo.gl/... lalu klik Ambil Pin"
+                  className="flex-1 rounded-lg border border-canvas-border bg-white px-2.5 py-1.5 text-[11px] font-mono focus:border-crema-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={pinParsing || !pinLinkInput.trim()}
+                  onClick={async () => {
+                    setPinParsing(true);
+                    setErrorMsg(null);
+                    try {
+                      const res = await adminApi.parseGmapsUrl(pinLinkInput.trim());
+                      const c = res.candidate;
+                      setForm((prev) => ({
+                        ...prev,
+                        latitude: Number.isFinite(c.latitude) ? String(c.latitude) : prev.latitude,
+                        longitude: Number.isFinite(c.longitude) ? String(c.longitude) : prev.longitude,
+                        address: c.address && c.address !== 'Surakarta' ? c.address : prev.address,
+                        district: c.district || prev.district,
+                      }));
+                      setPinLinkInput('');
+                    } catch (err: unknown) {
+                      setErrorMsg(err instanceof Error ? err.message : 'Gagal mengurai tautan Maps.');
+                    } finally {
+                      setPinParsing(false);
+                    }
+                  }}
+                  className="rounded-full bg-roast-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-crema-500 disabled:opacity-50 shrink-0"
+                >
+                  {pinParsing ? 'Mengurai...' : 'Ambil Pin'}
+                </button>
+              </div>
+            </div>
 
             <div className="sm:col-span-2">
               <MiniPinMap
@@ -442,7 +558,20 @@ function AdminEditDrawerContent({
             </div>
           </div>
 
-          <div className="sticky bottom-0 flex items-center justify-end gap-2 border-t border-canvas-border bg-white pt-3">
+          <label className="block space-y-1">
+            <span className="font-semibold text-roast-700 text-[11px]">
+              Dicatat oleh (opsional — tersimpan di audit log)
+            </span>
+            <input
+              type="text"
+              value={recordedBy}
+              onChange={(e) => setRecordedBy(e.target.value)}
+              placeholder="Mis. Raka / Tim Safari 1"
+              className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-1.5 text-xs"
+            />
+          </label>
+
+          <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-canvas-border bg-white pt-3 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
               onClick={onClose}
@@ -453,11 +582,22 @@ function AdminEditDrawerContent({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-full bg-roast-900 px-5 py-2 font-semibold text-white hover:bg-crema-500 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-full bg-roast-900 px-4 py-2 font-semibold text-white hover:bg-crema-500 disabled:opacity-60"
             >
               <Save className="h-3.5 w-3.5" />
-              <span>{saving ? 'Menyimpan...' : 'Simpan Perubahan'}</span>
+              <span>{saving ? 'Menyimpan...' : 'Simpan'}</span>
             </button>
+            {hasNext && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSave(true)}
+                className="inline-flex items-center gap-1 rounded-full bg-crema-500 px-4 py-2 font-semibold text-white hover:bg-crema-600 disabled:opacity-60"
+              >
+                <span>Simpan &amp; Lanjut</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </form>
       </div>
@@ -465,7 +605,15 @@ function AdminEditDrawerContent({
   );
 }
 
-export default function AdminEditDrawer({ cafe, onClose, onSaved }: AdminEditDrawerProps) {
+export default function AdminEditDrawer({ cafe, onClose, onSaved, hasNext }: AdminEditDrawerProps) {
   if (!cafe) return null;
-  return <AdminEditDrawerContent key={cafe.id} cafe={cafe} onClose={onClose} onSaved={onSaved} />;
+  return (
+    <AdminEditDrawerContent
+      key={cafe.id}
+      cafe={cafe}
+      onClose={onClose}
+      onSaved={onSaved}
+      hasNext={hasNext}
+    />
+  );
 }

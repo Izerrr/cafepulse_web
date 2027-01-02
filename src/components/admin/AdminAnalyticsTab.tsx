@@ -6,6 +6,8 @@ import { Users, Target, Activity, Sparkles } from 'lucide-react';
 
 export type DirectoryQuickFilter =
   | 'all'
+  | 'unsafaried'
+  | 'default_pin'
   | 'low_completeness'
   | 'stale'
   | 'pending'
@@ -134,14 +136,14 @@ export default function AdminAnalyticsTab({
         </button>
         <button
           type="button"
-          onClick={() => onOpenDirectory('low_completeness')}
+          onClick={() => onOpenDirectory('unsafaried')}
           className="text-left rounded-2xl border border-canvas-border bg-white p-4 hover:border-roast-900 transition-colors"
         >
-          <p className="text-[11px] font-mono font-bold text-roast-600 uppercase">Kelengkapan &lt; 70%</p>
+          <p className="text-[11px] font-mono font-bold text-roast-600 uppercase">Belum Disafari</p>
           <p className="mt-1 text-2xl font-extrabold font-mono text-roast-900">
-            {analytics.low_completeness_count ?? 0}
+            {analytics.unsafaried_count ?? analytics.low_completeness_count ?? 0}
           </p>
-          <p className="text-[11px] text-roast-500 mt-0.5">Langsung filter data kurang →</p>
+          <p className="text-[11px] text-roast-500 mt-0.5">Filter untuk tim safari →</p>
         </button>
       </div>
 

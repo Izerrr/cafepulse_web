@@ -89,6 +89,7 @@ export default function CafeDetailModal({
 
   const currentCafe = detailData?.data || cafe;
   const amenities = currentCafe.amenities;
+  const isSafaried = Boolean(amenities);
   const reviews = currentCafe.reviews || [];
 
   const avgFromReviews =
@@ -148,7 +149,12 @@ export default function CafeDetailModal({
     }
   };
 
-  const crowd = getCrowdBadge(crowdNormalized);
+  const crowd = isSafaried
+    ? getCrowdBadge(crowdNormalized)
+    : {
+        text: 'Terdaftar · Belum disafari',
+        badge: 'border-canvas-border bg-canvas-surface text-roast-600',
+      };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
@@ -285,7 +291,7 @@ export default function CafeDetailModal({
               <div className="flex items-center gap-2 sm:justify-end">
                 <Clock className="h-3.5 w-3.5 shrink-0 text-roast-400" />
                 <span className="font-mono">
-                  Buka: {currentCafe.opening_hours || '08:00 - 22:00'}
+                  Buka: {currentCafe.opening_hours || 'Belum dicatat'}
                 </span>
               </div>
             </div>
@@ -311,86 +317,96 @@ export default function CafeDetailModal({
               Kenyamanan &amp; Fasilitas Tempat
             </h3>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-canvas-border bg-canvas-surface p-4">
-                <div className="flex items-center justify-between text-roast-500 text-xs">
-                  <span>Kecepatan Unduh</span>
-                  <Wifi className="h-3.5 w-3.5 text-accent-blue" />
+            {isSafaried ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-canvas-border bg-canvas-surface p-4">
+                  <div className="flex items-center justify-between text-roast-500 text-xs">
+                    <span>Kecepatan Unduh</span>
+                    <Wifi className="h-3.5 w-3.5 text-accent-blue" />
+                  </div>
+                  <div className="mt-2 text-2xl font-bold font-mono text-roast-900">
+                    {amenities?.has_wifi === false ? (
+                      <span className="text-lg">Tanpa Wi-Fi</span>
+                    ) : (
+                      <>
+                        {amenities?.wifi_speed_mbps ?? '-'}
+                        {amenities?.wifi_speed_mbps ? (
+                          <span className="ml-1 text-xs font-normal text-roast-400">Mbps</span>
+                        ) : null}
+                      </>
+                    )}
+                  </div>
+                  <div className="mt-1 text-xs text-roast-500">
+                    {amenities?.has_wifi === false ? (
+                      <span>Tidak tersedia Wi-Fi</span>
+                    ) : (
+                      <>
+                        {amenities?.wifi_policy
+                          ? `${formatEnumLabel(WIFI_POLICY_LABELS, amenities.wifi_policy)} · `
+                          : 'Stabilitas: '}
+                        <span className="text-accent-blue font-semibold">
+                          {wifiStability === 'EXCELLENT'
+                            ? 'Sangat Stabil'
+                            : wifiStability === 'FAIR'
+                            ? 'Cukup Stabil'
+                            : 'Kurang Stabil'}
+                        </span>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="mt-2 text-2xl font-bold font-mono text-roast-900">
-                  {amenities?.has_wifi === false ? (
-                    <span className="text-lg">Tanpa Wi-Fi</span>
-                  ) : (
-                    <>
-                      {amenities?.wifi_speed_mbps ?? '-'}
-                      {amenities?.wifi_speed_mbps ? (
-                        <span className="ml-1 text-xs font-normal text-roast-400">Mbps</span>
-                      ) : null}
-                    </>
-                  )}
-                </div>
-                <div className="mt-1 text-xs text-roast-500">
-                  {amenities?.has_wifi === false ? (
-                    <span>Tidak tersedia Wi-Fi</span>
-                  ) : (
-                    <>
-                      {amenities?.wifi_policy
-                        ? `${formatEnumLabel(WIFI_POLICY_LABELS, amenities.wifi_policy)} · `
-                        : 'Stabilitas: '}
-                      <span className="text-accent-blue font-semibold">
-                        {wifiStability === 'EXCELLENT'
-                          ? 'Sangat Stabil'
-                          : wifiStability === 'FAIR'
-                          ? 'Cukup Stabil'
-                          : 'Kurang Stabil'}
-                      </span>
-                    </>
-                  )}
-                </div>
-              </div>
 
-              <div className="rounded-xl border border-canvas-border bg-canvas-surface p-4">
-                <div className="flex items-center justify-between text-roast-500 text-xs">
-                  <span>Ketersediaan Daya</span>
-                  <Plug className="h-3.5 w-3.5 text-crema-500" />
+                <div className="rounded-xl border border-canvas-border bg-canvas-surface p-4">
+                  <div className="flex items-center justify-between text-roast-500 text-xs">
+                    <span>Ketersediaan Daya</span>
+                    <Plug className="h-3.5 w-3.5 text-crema-500" />
+                  </div>
+                  <div className="mt-2 text-2xl font-bold text-roast-900">
+                    {plugScore === 'PLENTY'
+                      ? 'Banyak'
+                      : plugScore === 'LIMITED'
+                      ? 'Terbatas'
+                      : 'Tidak Ada'}
+                  </div>
+                  <div className="mt-1 text-xs text-roast-500">
+                    {plugScore === 'PLENTY'
+                      ? 'Colokan di tiap meja'
+                      : plugScore === 'LIMITED'
+                      ? 'Di dinding tertentu'
+                      : 'Tanpa akses stopkontak'}
+                  </div>
                 </div>
-                <div className="mt-2 text-2xl font-bold text-roast-900">
-                  {plugScore === 'PLENTY'
-                    ? 'Banyak'
-                    : plugScore === 'LIMITED'
-                    ? 'Terbatas'
-                    : 'Tidak Ada'}
-                </div>
-                <div className="mt-1 text-xs text-roast-500">
-                  {plugScore === 'PLENTY'
-                    ? 'Colokan di tiap meja'
-                    : plugScore === 'LIMITED'
-                    ? 'Di dinding tertentu'
-                    : 'Tanpa akses stopkontak'}
-                </div>
-              </div>
 
-              <div className="rounded-xl border border-canvas-border bg-canvas-surface p-4">
-                <div className="flex items-center justify-between text-roast-500 text-xs">
-                  <span>Tingkat Kebisingan</span>
-                  <Volume2 className="h-3.5 w-3.5 text-emerald-600" />
-                </div>
-                <div className="mt-2 text-2xl font-bold text-emerald-700">
-                  {noiseLevel === 'QUIET'
-                    ? 'Tenang'
-                    : noiseLevel === 'MODERATE'
-                    ? 'Sedang'
-                    : 'Ramai'}
-                </div>
-                <div className="mt-1 text-xs text-roast-500">
-                  {noiseLevel === 'QUIET'
-                    ? 'Kondusif untuk fokus nugas'
-                    : 'Suasana musik santai'}
+                <div className="rounded-xl border border-canvas-border bg-canvas-surface p-4">
+                  <div className="flex items-center justify-between text-roast-500 text-xs">
+                    <span>Tingkat Kebisingan</span>
+                    <Volume2 className="h-3.5 w-3.5 text-emerald-600" />
+                  </div>
+                  <div className="mt-2 text-2xl font-bold text-emerald-700">
+                    {noiseLevel === 'QUIET'
+                      ? 'Tenang'
+                      : noiseLevel === 'MODERATE'
+                      ? 'Sedang'
+                      : 'Ramai'}
+                  </div>
+                  <div className="mt-1 text-xs text-roast-500">
+                    {noiseLevel === 'QUIET'
+                      ? 'Kondusif untuk fokus nugas'
+                      : 'Suasana musik santai'}
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-canvas-border bg-canvas-surface p-5 text-xs text-roast-600 space-y-1.5">
+                <p className="font-semibold text-roast-900">Terdaftar · Belum disafari tim</p>
+                <p className="leading-relaxed">
+                  Data Wi-Fi, colokan, kebisingan, AC, mushola, dan parkir untuk tempat ini belum kami cek langsung di lapangan. Kalau kamu pernah mampir, bantu bagikan lewat tombol <strong>Beri Rating</strong>.
+                </p>
+              </div>
+            )}
           </div>
 
+          {isSafaried && (
           <div>
             <h3 className="text-xs font-mono font-semibold text-roast-400 uppercase tracking-wider mb-3">
               Fasilitas Pendukung
@@ -469,6 +485,7 @@ export default function CafeDetailModal({
               )}
             </div>
           </div>
+          )}
 
           <div className="border-t border-canvas-border pt-5">
             <div className="flex items-center justify-between mb-3.5">
