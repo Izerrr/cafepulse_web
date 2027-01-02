@@ -34,10 +34,12 @@ import EditCafeModal from '@/components/cafes/EditCafeModal';
 import { AddReviewModal } from '@/components/cafes/AddReviewModal';
 import SuggestCafeModal from '@/components/cafes/SuggestCafeModal';
 import AboutSection from '@/components/about/AboutSection';
+import MobileAppShell from '@/components/mobile/MobileAppShell';
 import { UserAccessModal } from '@/components/auth/UserAccessModal';
 import Footer from '@/components/footer/Footer';
 import { useBookmarks } from '@/hooks/useBookmarks';
 import { useUserRole } from '@/hooks/useUserRole';
+import { useIsMobile } from '@/hooks/useIsMobile';
 
 const CafeInteractiveMap = dynamic(
   () => import('@/components/map/CafeInteractiveMap'),
@@ -94,6 +96,7 @@ export default function HomePage() {
   const { isBookmarked, toggleBookmark, totalBookmarks, bookmarkedIds, buildBookmarksJson } =
     useBookmarks();
   const { role, isCurator, loginAsCurator, logoutToVisitor } = useUserRole();
+  const isMobile = useIsMobile();
 
   const exploreRef = useRef<HTMLDivElement>(null);
 
@@ -313,6 +316,41 @@ export default function HomePage() {
 
   return (
     <main className="min-h-screen bg-canvas-bg text-roast-900">
+      {isMobile === null ? (
+        <div className="min-h-[100dvh] bg-canvas-bg" aria-hidden="true" />
+      ) : isMobile ? (
+        <>
+          <MobileAppShell
+            cafes={filteredCafes}
+            totalCafes={allCafes.length}
+            auditedCount={auditedCount}
+            isLoading={isLoading}
+            isError={isError}
+            onRetry={() => void refetch()}
+            filters={filters}
+            onChangeFilters={setFilters}
+            onResetFilters={resetAllFilters}
+            onOpenFilterSheet={() => setMobileFilterOpen(true)}
+            onOpenDetail={handleSelectCafe}
+            onOpenReview={reviewsEnabled ? (c) => setReviewingCafe(c) : undefined}
+            onOpenSuggest={() => setIsSuggestModalOpen(true)}
+            totalBookmarks={totalBookmarks}
+            isBookmarked={isBookmarked}
+            onToggleBookmark={toggleBookmark}
+          />
+          <FilterSidebar
+            filters={filters}
+            onChange={setFilters}
+            onReset={resetAllFilters}
+            districtCounts={districtCounts}
+            totalBookmarks={totalBookmarks}
+            totalResults={filteredCafes.length}
+            mobileOpen={mobileFilterOpen}
+            onCloseMobile={() => setMobileFilterOpen(false)}
+          />
+        </>
+      ) : (
+      <>
       <Navbar
         totalBookmarks={totalBookmarks}
         isBookmarkActive={filters.bookmarksOnly}
@@ -671,6 +709,10 @@ export default function HomePage() {
         auditedCount={auditedCount}
       />
 
+      <Footer onOpenSuggestModal={() => setIsSuggestModalOpen(true)} />
+      </>
+      )}
+
       <CafeDetailModal
         cafe={selectedCafe}
         onClose={() => setSelectedCafe(null)}
@@ -726,8 +768,6 @@ export default function HomePage() {
         pendingActionMessage={pendingActionMessage}
         onSuccessAuth={handleResumeAfterAuth}
       />
-
-      <Footer onOpenSuggestModal={() => setIsSuggestModalOpen(true)} />
     </main>
   );
 }
