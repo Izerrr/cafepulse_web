@@ -124,12 +124,15 @@ export interface Cafe {
   live_pulse?: LivePulse | null;
 }
 
+import { ChangelogEntry } from '@/lib/changelog';
+
 export interface PublicSettings {
   public_reviews_enabled: boolean;
   public_map_scan_enabled: boolean;
   maintenance_banner: string;
   default_map_engine: 'leaflet' | 'google';
   hero_announcement: string;
+  changelog_entries?: ChangelogEntry[];
 }
 
 export interface SuggestionInput {

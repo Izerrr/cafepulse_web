@@ -3,6 +3,8 @@
 import React from 'react';
 import { Activity } from 'lucide-react';
 import { AdminAuditLog, AdminHealth } from '@/lib/adminApi';
+import { ChangelogEntry } from '@/lib/changelog';
+import AdminChangelogSection from '@/components/admin/AdminChangelogSection';
 
 interface AdminSettingsTabProps {
   publicReviewsEnabled: boolean;
@@ -17,6 +19,8 @@ interface AdminSettingsTabProps {
   setHeroAnnouncement: (v: string) => void;
   savingSettings: boolean;
   onSaveSettings: (e: React.FormEvent) => void;
+  changelogEntries: ChangelogEntry[];
+  onSaveChangelog: (entries: ChangelogEntry[]) => Promise<void>;
   health: AdminHealth | null;
   auditLogs: AdminAuditLog[];
 }
@@ -34,10 +38,13 @@ export default function AdminSettingsTab({
   setHeroAnnouncement,
   savingSettings,
   onSaveSettings,
+  changelogEntries,
+  onSaveChangelog,
   health,
   auditLogs,
 }: AdminSettingsTabProps) {
   return (
+    <div className="space-y-6">
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <form
         onSubmit={onSaveSettings}
@@ -179,6 +186,9 @@ export default function AdminSettingsTab({
           )}
         </section>
       </div>
+    </div>
+
+    <AdminChangelogSection entries={changelogEntries} onSave={onSaveChangelog} />
     </div>
   );
 }

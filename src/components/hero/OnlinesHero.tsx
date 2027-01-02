@@ -277,7 +277,7 @@ export default function OnlinesHero({
             className="onlines-display-title leading-none text-center"
             style={{ fontSize: 'clamp(3rem, 12vw, 7rem)' }}
           >
-            cafepulse<span className="text-crema-500">.</span>
+            cafepulse<span className="text-crema-500 cafepulse-dot-pulse">.</span>
           </h1>
         </motion.div>
 

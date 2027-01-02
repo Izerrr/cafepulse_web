@@ -254,6 +254,33 @@ body {
   background: #EDE5DF !important;
 }
 
+/* Breathing pulse for the crema dot in "cafepulse." */
+@keyframes cafepulse-dot-breathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+    filter: drop-shadow(0 0 0 rgba(200, 98, 55, 0));
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.78;
+    filter: drop-shadow(0 0 12px rgba(200, 98, 55, 0.55));
+  }
+}
+
+.cafepulse-dot-pulse {
+  display: inline-block;
+  transform-origin: center 72%;
+  animation: cafepulse-dot-breathe 3s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cafepulse-dot-pulse {
+    animation: none;
+  }
+}
+
 /* Utility: hide native scrollbar on horizontal pill strips */
 .no-scrollbar {
   -ms-overflow-style: none;

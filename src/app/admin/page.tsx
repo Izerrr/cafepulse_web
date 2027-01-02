@@ -18,6 +18,7 @@ import { AdminAnalytics, AdminAuditLog, AdminHealth, CafeSuggestion, adminApi } 
 import { getAdminToken } from "@/lib/api";
 import { Cafe } from "@/types/cafe";
 import { TeamMember } from "@/lib/team";
+import { ChangelogEntry } from "@/lib/changelog";
 import AdminEditDrawer from "@/components/admin/AdminEditDrawer";
 import AdminAnalyticsTab from "@/components/admin/AdminAnalyticsTab";
 import AdminLiveTab, { LiveFilter } from "@/components/admin/AdminLiveTab";
@@ -69,6 +70,7 @@ export default function AdminDashboardPage() {
   const [defaultMapEngine, setDefaultMapEngine] = useState<"leaflet" | "google">("leaflet");
   const [maintenanceBanner, setMaintenanceBanner] = useState("");
   const [heroAnnouncement, setHeroAnnouncement] = useState("");
+  const [changelogEntries, setChangelogEntries] = useState<ChangelogEntry[]>([]);
   const [savingSettings, setSavingSettings] = useState(false);
 
   const flash = useCallback((msg: string) => {
@@ -116,6 +118,9 @@ export default function AdminDashboardPage() {
           }
           if (typeof s.maintenance_banner?.value === "string") setMaintenanceBanner(s.maintenance_banner.value);
           if (typeof s.hero_announcement?.value === "string") setHeroAnnouncement(s.hero_announcement.value);
+          if (Array.isArray(s.changelog_entries?.value)) {
+            setChangelogEntries(s.changelog_entries.value as ChangelogEntry[]);
+          }
           return;
         }
 
@@ -146,6 +151,9 @@ export default function AdminDashboardPage() {
         }
         if (typeof s.maintenance_banner?.value === "string") setMaintenanceBanner(s.maintenance_banner.value);
         if (typeof s.hero_announcement?.value === "string") setHeroAnnouncement(s.hero_announcement.value);
+        if (Array.isArray(s.changelog_entries?.value)) {
+          setChangelogEntries(s.changelog_entries.value as ChangelogEntry[]);
+        }
       } catch (err: unknown) {
         setDataError(err instanceof Error ? err.message : "Gagal memuat data admin.");
       } finally {
@@ -226,6 +234,18 @@ export default function AdminDashboardPage() {
       setDataError(err instanceof Error ? err.message : "Gagal menyimpan pengaturan.");
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  const handleSaveChangelog = async (nextEntries: ChangelogEntry[]) => {
+    setDataError(null);
+    try {
+      await adminApi.updateSettings({ changelog_entries: nextEntries });
+      setChangelogEntries(nextEntries);
+      flash("Catatan pembaruan berhasil disimpan.");
+      await refreshData("settings");
+    } catch (err: unknown) {
+      setDataError(err instanceof Error ? err.message : "Gagal menyimpan catatan pembaruan.");
     }
   };
 
@@ -503,6 +523,8 @@ export default function AdminDashboardPage() {
             setHeroAnnouncement={setHeroAnnouncement}
             savingSettings={savingSettings}
             onSaveSettings={handleSaveSettings}
+            changelogEntries={changelogEntries}
+            onSaveChangelog={handleSaveChangelog}
             health={health}
             auditLogs={auditLogs}
           />
