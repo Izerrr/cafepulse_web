@@ -26,9 +26,9 @@ const CURSORS: CursorConfig[] = [
     id: 'teman-ngobrol',
     label: 'Diskusi',
     color: '#D97706',
-    initialPos: { top: '22%', right: '20%' },
+    initialPos: { top: '18%', right: '14%' },
     path: [
-      [0, 0], [-24, -10], [-28, 16], [-12, 24], [14, 14], [16, 4], [0, 0],
+      [0, 0], [18, -10], [10, 14], [-8, 10], [14, 4], [6, -6], [0, 0],
     ],
   },
   {

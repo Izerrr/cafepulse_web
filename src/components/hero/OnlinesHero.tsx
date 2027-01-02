@@ -46,7 +46,7 @@ export default function OnlinesHero({
   return (
     <section
       ref={heroRef}
-      className="relative w-full overflow-hidden bg-canvas-bg select-none pt-10 pb-16 sm:pt-14 sm:pb-20 md:min-h-[calc(100svh-57px)] flex flex-col justify-center"
+      className="relative w-full overflow-hidden bg-canvas-bg select-none pt-10 pb-14 sm:pt-14 sm:pb-16 md:min-h-[calc(100svh-57px)] flex flex-col justify-center"
     >
       {/* 0. Subtle Surakarta Map Blueprint Overlay (Cartographic Radar Background) */}
       <div

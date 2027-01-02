@@ -343,10 +343,10 @@ export default function HomePage() {
         onToggleFocusMode={handleToggleFocusMode}
       />
 
-      {/* Explorer Workspace: Opsi 3 rounded overlapping sheet pulling up gently over the Hero fade */}
+      {/* Explorer Workspace: rounded sheet right below the 100svh hero (zero peek on initial load) */}
       <div
         ref={exploreRef}
-        className="relative z-10 -mt-12 scroll-mt-14 rounded-t-[32px] border-t border-canvas-border bg-canvas-bg shadow-[0_-16px_40px_rgba(30,23,20,0.06)]"
+        className="relative z-10 mt-0 scroll-mt-14 rounded-t-[32px] border-t border-canvas-border bg-canvas-surface shadow-[0_-12px_36px_rgba(30,23,20,0.05)]"
       >
         <div className="mx-auto max-w-7xl px-4 pb-14 pt-8 sm:px-6 lg:px-8">
           <div className="mb-6 flex flex-col gap-1.5 sm:flex-row sm:items-end sm:justify-between">
