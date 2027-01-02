@@ -53,12 +53,16 @@ const MobileCafeMap = dynamic(() => import('@/components/mobile/MobileCafeMap'),
 
 type MobileTab = 'map' | 'explore' | 'saved' | 'more';
 type SortMode = 'relevant' | 'wifi_desc' | 'audited_desc' | 'nearest';
-type SheetSnap = 'peek' | 'half';
+type SheetSnap = 'peek' | 'mid' | 'full';
 
 const NAV_HEIGHT_PX = 64;
-const SHEET_HEIGHT_PX: Record<SheetSnap, number> = {
-  peek: 210,
-  half: 340,
+// Sheet container is fixed height (76dvh) and slides via GPU transform: translateY(...) for silky 60fps motion
+const SHEET_PEEK_VISIBLE_PX = 252;
+const SHEET_HEIGHT_VH = 76;
+const SNAP_LABEL_HEIGHT_PX: Record<SheetSnap, number> = {
+  peek: SHEET_PEEK_VISIBLE_PX,
+  mid: 380,
+  full: 540,
 };
 
 interface MobileAppShellProps {
@@ -121,13 +125,14 @@ export default function MobileAppShell({
   maintenanceBanner,
 }: MobileAppShellProps) {
   const [activeTab, setActiveTab] = useState<MobileTab>('map');
-  const [snap, setSnap] = useState<SheetSnap>('peek');
+  const [snap, setSnap] = useState<SheetSnap>('mid');
   const [selectedPin, setSelectedPin] = useState<Cafe | null>(null);
   const [visibleLimit, setVisibleLimit] = useState(24);
   const [sharedId, setSharedId] = useState<number | null>(null);
   const [isOffline, setIsOffline] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const touchStartY = useRef<number | null>(null);
+  const [dragDeltaPx, setDragDeltaPx] = useState(0);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -166,9 +171,50 @@ export default function MobileAppShell({
     [allCafes, bookmarkedIds]
   );
 
+  // Honest recommendation list from real cafes (audited first, then nearest GPS or fastest Wi-Fi)
+  const recommendedCafes = useMemo(() => {
+    const pool = cafes.length > 0 ? cafes : allCafes;
+    return [...pool]
+      .sort((a, b) => {
+        const aAudited = a.amenities ? 1 : 0;
+        const bAudited = b.amenities ? 1 : 0;
+        if (aAudited !== bAudited) return bAudited - aAudited;
+        if (userLocation) {
+          const da =
+            a.latitude != null && a.longitude != null
+              ? haversineKm(userLocation, { lat: a.latitude, lng: a.longitude })
+              : Number.POSITIVE_INFINITY;
+          const db =
+            b.latitude != null && b.longitude != null
+              ? haversineKm(userLocation, { lat: b.latitude, lng: b.longitude })
+              : Number.POSITIVE_INFINITY;
+          if (Math.abs(da - db) > 0.2) return da - db;
+        }
+        const wa =
+          a.amenities && a.amenities.has_wifi !== false
+            ? a.amenities.wifi_speed_mbps || 0
+            : -1;
+        const wb =
+          b.amenities && b.amenities.has_wifi !== false
+            ? b.amenities.wifi_speed_mbps || 0
+            : -1;
+        return wb - wa;
+      })
+      .slice(0, 6);
+  }, [cafes, allCafes, userLocation]);
+
   const handleSelectPin = (cafe: Cafe) => {
     setSelectedPin(cafe);
-    setSnap('half');
+    setSnap('mid');
+  };
+
+  const handleFocusRecommended = (cafe: Cafe) => {
+    setSelectedPin(cafe);
+    setSnap('mid');
+  };
+
+  const cycleSnap = () => {
+    setSnap((prev) => (prev === 'peek' ? 'mid' : prev === 'mid' ? 'full' : 'peek'));
   };
 
   const handleShareCafe = async (cafe: Cafe) => {
@@ -196,14 +242,26 @@ export default function MobileAppShell({
 
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartY.current = e.touches[0].clientY;
+    setDragDeltaPx(0);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (touchStartY.current === null) return;
+    const rawDelta = e.touches[0].clientY - touchStartY.current;
+    // Dampened drag feedback (negative = pulling up, positive = pulling down)
+    setDragDeltaPx(Math.max(-90, Math.min(180, rawDelta)));
   };
 
   const handleTouchEnd = (e: React.TouchEvent) => {
     if (touchStartY.current === null) return;
-    const deltaY = touchStartY.current - e.changedTouches[0].clientY;
+    const deltaUp = touchStartY.current - e.changedTouches[0].clientY;
     touchStartY.current = null;
-    if (deltaY > 36) setSnap('half');
-    else if (deltaY < -36) setSnap('peek');
+    setDragDeltaPx(0);
+    if (deltaUp > 45) {
+      setSnap((prev) => (prev === 'peek' ? 'mid' : 'full'));
+    } else if (deltaUp < -45) {
+      setSnap((prev) => (prev === 'full' ? 'mid' : 'peek'));
+    }
   };
 
   const quickChips = [
@@ -327,8 +385,17 @@ export default function MobileAppShell({
 
   const currentMapSheetOffset =
     activeTab === 'map'
-      ? SHEET_HEIGHT_PX[snap] + (keyboardOpen ? 0 : NAV_HEIGHT_PX)
+      ? SNAP_LABEL_HEIGHT_PX[snap] + (keyboardOpen ? 0 : NAV_HEIGHT_PX)
       : NAV_HEIGHT_PX;
+
+  const sheetTranslateY =
+    snap === 'full'
+      ? '0px'
+      : snap === 'mid'
+      ? `calc(${SHEET_HEIGHT_VH}dvh - 380px)`
+      : `calc(${SHEET_HEIGHT_VH}dvh - ${SHEET_PEEK_VISIBLE_PX}px)`;
+
+  const isDragging = dragDeltaPx !== 0;
 
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-canvas-bg text-roast-900">
@@ -353,7 +420,10 @@ export default function MobileAppShell({
 
       {/* Map Tab: Floating Top Brand Pill + Optional Maintenance Banner */}
       {activeTab === 'map' && (
-        <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col gap-2 px-3.5 pt-3.5">
+        <div
+          style={{ paddingTop: 'max(0.875rem, env(safe-area-inset-top))' }}
+          className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col gap-2 px-4"
+        >
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
@@ -394,7 +464,7 @@ export default function MobileAppShell({
         </div>
       )}
 
-      {/* Map Tab: Snappable Bottom Sheet above Bottom Navbar */}
+      {/* Map Tab: GPU-accelerated Bottom Sheet above Bottom Navbar */}
       {activeTab === 'map' && (
         <section
           aria-label="Pencarian cepat peta"
@@ -402,23 +472,31 @@ export default function MobileAppShell({
             bottom: keyboardOpen
               ? '0px'
               : `calc(${NAV_HEIGHT_PX}px + env(safe-area-inset-bottom))`,
-            height: `${SHEET_HEIGHT_PX[snap]}px`,
+            height: `${SHEET_HEIGHT_VH}dvh`,
+            transform: `translate3d(0, calc(${sheetTranslateY} + ${dragDeltaPx}px), 0)`,
+            transition: isDragging
+              ? 'none'
+              : 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1), bottom 220ms ease',
+            willChange: 'transform',
           }}
-          className="fixed inset-x-0 z-30 flex flex-col rounded-t-[26px] border-t border-canvas-border bg-canvas-bg shadow-[0_-12px_32px_rgba(30,23,20,0.12)] transition-[height,bottom] duration-300 ease-out"
+          className="fixed inset-x-0 z-30 flex flex-col rounded-t-[30px] border-t border-canvas-border bg-canvas-bg shadow-[0_-14px_40px_rgba(30,23,20,0.12)]"
         >
+          {/* Touch Drag Handle + Greeting Header */}
           <div
             onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
-            onClick={() => setSnap((prev) => (prev === 'peek' ? 'half' : 'peek'))}
-            className="cursor-pointer px-4 pt-2 pb-1.5 select-none"
+            onClick={cycleSnap}
+            style={{ touchAction: 'none' }}
+            className="cursor-pointer px-5 pt-3 pb-2.5 select-none shrink-0"
           >
-            <div className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-roast-200" />
-            <div className="flex items-end justify-between gap-2">
-              <div>
-                <h1 className="text-[15px] font-bold tracking-tight text-roast-900">
+            <div className="mx-auto mb-3 h-1.5 w-11 rounded-full bg-roast-200" />
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-0.5">
+                <h1 className="text-[17px] font-bold leading-snug tracking-tight text-roast-900">
                   Mau ngopi di mana hari ini?
                 </h1>
-                <p className="font-mono text-[10px] text-roast-500">
+                <p className="font-mono text-[11px] text-roast-500">
                   {isLoading
                     ? 'Memuat daftar Solo...'
                     : `${auditedCount} disafari · ${totalCafes} terdaftar di Solo`}
@@ -431,7 +509,7 @@ export default function MobileAppShell({
                     e.stopPropagation();
                     onResetFilters();
                   }}
-                  className="inline-flex items-center gap-1 rounded-full border border-crema-200 bg-crema-50 px-2.5 py-1 text-[10px] font-semibold text-crema-700"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-crema-200 bg-crema-50 px-3 py-1.5 text-[11px] font-semibold text-crema-700"
                 >
                   <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
                   <span>Reset ({activeFilterCount})</span>
@@ -441,10 +519,10 @@ export default function MobileAppShell({
           </div>
 
           {/* Search + Filter */}
-          <div className="flex items-center gap-2 px-4 pb-2">
+          <div className="flex items-center gap-2.5 px-5 pb-3 shrink-0">
             <div className="relative flex-1 min-w-0">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-roast-400"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-roast-400"
                 strokeWidth={1.75}
               />
               <input
@@ -454,9 +532,9 @@ export default function MobileAppShell({
                   onChangeFilters({ ...filters, search: e.target.value });
                   setSelectedPin(null);
                 }}
-                placeholder="Cari kafe atau area Solo..."
+                placeholder="Cari kafe, jalan, atau area..."
                 aria-label="Cari kafe"
-                className="h-10 w-full rounded-full border border-canvas-border bg-white pl-9 pr-8 text-xs text-roast-900 placeholder:text-roast-400 focus:border-crema-500 focus:outline-none"
+                className="h-11 w-full rounded-full border border-canvas-border bg-white pl-10 pr-9 text-[13px] text-roast-900 placeholder:text-roast-400 focus:border-crema-500 focus:outline-none"
               />
               {filters.search && (
                 <button
@@ -465,7 +543,7 @@ export default function MobileAppShell({
                   aria-label="Hapus pencarian"
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-roast-400"
                 >
-                  <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <X className="h-4 w-4" strokeWidth={1.75} />
                 </button>
               )}
             </div>
@@ -473,7 +551,7 @@ export default function MobileAppShell({
             <button
               type="button"
               onClick={onOpenFilterSheet}
-              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-canvas-border bg-white px-3.5 text-xs font-semibold text-roast-900 active:scale-95"
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-canvas-border bg-white px-4 text-xs font-semibold text-roast-900 active:scale-95 transition-transform"
             >
               <Filter className="h-3.5 w-3.5 text-crema-600" strokeWidth={1.75} />
               <span>Filter</span>
@@ -486,7 +564,7 @@ export default function MobileAppShell({
           </div>
 
           {/* 1-tap mood chips */}
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar px-4 pb-2.5 shrink-0">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar px-5 pb-3.5 shrink-0">
             {quickChips.map((chip) => {
               const Icon = chip.icon;
               return (
@@ -494,7 +572,7 @@ export default function MobileAppShell({
                   key={chip.key}
                   type="button"
                   onClick={chip.toggle}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors ${
+                  className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
                     chip.active
                       ? 'border-roast-900 bg-roast-900 text-white'
                       : 'border-canvas-border bg-white text-roast-700'
@@ -507,131 +585,227 @@ export default function MobileAppShell({
             })}
           </div>
 
-          {/* Selected Pin Card inside Sheet */}
-          {snap === 'half' && (
-            <div className="flex-1 overflow-y-auto px-4 pb-3">
-              {selectedPin ? (
-                <div className="rounded-2xl border border-crema-200 bg-white p-3.5 shadow-xs space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`inline-block rounded-full px-2 py-0.5 font-mono text-[9px] font-bold uppercase ${
-                            selectedPin.amenities
-                              ? 'bg-emerald-50 text-emerald-800'
-                              : 'bg-canvas-surface text-roast-600'
-                          }`}
-                        >
-                          {selectedPin.amenities ? 'Tersafari' : 'Belum Disafari'}
-                        </span>
-                        {getDistanceLabel(selectedPin) && (
-                          <span className="rounded-full bg-crema-50 px-2 py-0.5 font-mono text-[9px] font-semibold text-crema-700">
-                            {getDistanceLabel(selectedPin)}
-                          </span>
-                        )}
-                      </div>
-                      <h2 className="mt-1 truncate text-sm font-bold text-roast-900">
-                        {selectedPin.name}
-                      </h2>
-                      <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-roast-500">
-                        <MapPin className="h-3 w-3 shrink-0 text-crema-500" strokeWidth={1.75} />
-                        <span className="truncate">
-                          {selectedPin.amenities
-                            ? `${
-                                selectedPin.amenities.has_wifi === false
-                                  ? 'Tanpa Wi-Fi'
-                                  : selectedPin.amenities.wifi_speed_mbps
-                                  ? `${selectedPin.amenities.wifi_speed_mbps} Mbps`
-                                  : 'Ada Wi-Fi'
-                              } · ${
-                                normalizeCrowdDensity(selectedPin.crowd_density) === 'LOW'
-                                  ? 'Sepi'
-                                  : normalizeCrowdDensity(selectedPin.crowd_density) === 'MODERATE'
-                                  ? 'Sedang'
-                                  : 'Ramai'
-                              } · ${selectedPin.opening_hours || '-'}`
-                            : selectedPin.address}
-                        </span>
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedPin(null);
-                        setSnap('peek');
-                      }}
-                      aria-label="Tutup kartu"
-                      className="rounded-full bg-canvas-surface p-1.5 text-roast-500"
-                    >
-                      <X className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onOpenDetail(selectedPin)}
-                      className="flex-1 rounded-full bg-roast-900 py-2 text-xs font-semibold text-white"
-                    >
-                      Detail
-                    </button>
-                    {onOpenReview && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenReview(selectedPin)}
-                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-full bg-crema-500 py-2 text-xs font-semibold text-white"
+          {/* Scrollable Body: Selected Pin Card + Real Recommendations */}
+          <div className="flex-1 overflow-y-auto px-5 pb-6 space-y-4 border-t border-canvas-border pt-3.5">
+            {selectedPin && (
+              <div className="rounded-2xl border border-crema-200 bg-white p-4 shadow-xs space-y-3">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`inline-block rounded-full px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                          selectedPin.amenities
+                            ? 'bg-emerald-50 text-emerald-800'
+                            : 'bg-canvas-surface text-roast-600'
+                        }`}
                       >
-                        <Star className="h-3.5 w-3.5" strokeWidth={1.75} />
-                        <span>Ulas</span>
-                      </button>
-                    )}
+                        {selectedPin.amenities ? 'Tersafari' : 'Belum Disafari'}
+                      </span>
+                      {getDistanceLabel(selectedPin) && (
+                        <span className="rounded-full bg-crema-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-crema-700">
+                          {getDistanceLabel(selectedPin)}
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="truncate text-[15px] font-bold text-roast-900">
+                      {selectedPin.name}
+                    </h2>
+                    <p className="flex items-center gap-1 truncate text-xs text-roast-500">
+                      <MapPin className="h-3.5 w-3.5 shrink-0 text-crema-500" strokeWidth={1.75} />
+                      <span className="truncate">
+                        {selectedPin.amenities
+                          ? `${
+                              selectedPin.amenities.has_wifi === false
+                                ? 'Tanpa Wi-Fi'
+                                : selectedPin.amenities.wifi_speed_mbps
+                                ? `${selectedPin.amenities.wifi_speed_mbps} Mbps`
+                                : 'Ada Wi-Fi'
+                            } · ${
+                              normalizeCrowdDensity(selectedPin.crowd_density) === 'LOW'
+                                ? 'Sepi'
+                                : normalizeCrowdDensity(selectedPin.crowd_density) === 'MODERATE'
+                                ? 'Sedang'
+                                : 'Ramai'
+                            } · ${selectedPin.opening_hours || '-'}`
+                          : selectedPin.address}
+                      </span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPin(null)}
+                    aria-label="Tutup kartu"
+                    className="rounded-full bg-canvas-surface p-2 text-roast-500"
+                  >
+                    <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onOpenDetail(selectedPin)}
+                    className="flex-1 rounded-full bg-roast-900 py-2.5 text-xs font-semibold text-white"
+                  >
+                    Detail
+                  </button>
+                  {onOpenReview && (
                     <button
                       type="button"
-                      onClick={() => void handleShareCafe(selectedPin)}
-                      aria-label="Bagikan tempat"
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-canvas-border bg-canvas-surface text-roast-800"
+                      onClick={() => onOpenReview(selectedPin)}
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-full bg-crema-500 py-2.5 text-xs font-semibold text-white"
                     >
-                      {sharedId === selectedPin.id ? (
-                        <Check className="h-4 w-4 text-emerald-600" strokeWidth={1.75} />
-                      ) : (
-                        <Share2 className="h-4 w-4" strokeWidth={1.75} />
-                      )}
+                      <Star className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span>Ulas</span>
                     </button>
-                    <a
-                      href={getGoogleMapsPlaceUrl(selectedPin)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label="Rute Google Maps"
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-canvas-border bg-canvas-surface text-crema-600"
-                    >
-                      <Navigation className="h-4 w-4" strokeWidth={1.75} />
-                    </a>
-                  </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleShareCafe(selectedPin)}
+                    aria-label="Bagikan tempat"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-canvas-border bg-canvas-surface text-roast-800"
+                  >
+                    {sharedId === selectedPin.id ? (
+                      <Check className="h-4 w-4 text-emerald-600" strokeWidth={1.75} />
+                    ) : (
+                      <Share2 className="h-4 w-4" strokeWidth={1.75} />
+                    )}
+                  </button>
+                  <a
+                    href={getGoogleMapsPlaceUrl(selectedPin)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Rute Google Maps"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-canvas-border bg-canvas-surface text-crema-600"
+                  >
+                    <Navigation className="h-4 w-4" strokeWidth={1.75} />
+                  </a>
                 </div>
-              ) : (
+              </div>
+            )}
+
+            {/* Rekomendasi Horizontal Carousel (real data from DB) */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-roast-500 font-mono">
+                  {userLocation ? 'Rekomendasi Terdekat' : 'Pilihan Tersafari'}
+                </h2>
                 <button
                   type="button"
                   onClick={() => setActiveTab('explore')}
-                  className="w-full rounded-2xl border border-canvas-border bg-white p-3.5 text-left text-xs text-roast-700 flex items-center justify-between"
+                  className="inline-flex items-center gap-0.5 text-xs font-semibold text-crema-600"
                 >
-                  <span>Lihat semua {cafes.length} tempat dalam daftar</span>
-                  <ChevronRight className="h-4 w-4 text-roast-400" strokeWidth={1.75} />
+                  <span>Lihat semua</span>
+                  <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </button>
+              </div>
+
+              {isLoading ? (
+                <div className="flex gap-3 overflow-hidden">
+                  {[1, 2].map((n) => (
+                    <div
+                      key={n}
+                      className="h-28 w-[224px] shrink-0 rounded-2xl border border-canvas-border bg-white animate-pulse"
+                    />
+                  ))}
+                </div>
+              ) : recommendedCafes.length === 0 ? (
+                <div className="rounded-2xl border border-canvas-border bg-white p-4 text-center text-xs text-roast-500">
+                  Belum ada tempat yang cocok dengan filter ini.
+                </div>
+              ) : (
+                <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1 snap-x snap-mandatory -mx-5 px-5">
+                  {recommendedCafes.map((cafe) => {
+                    const isAudited = Boolean(cafe.amenities);
+                    const dist = getDistanceLabel(cafe);
+                    const isSelected = selectedPin?.id === cafe.id;
+                    const wifiText = !isAudited
+                      ? 'Belum disafari'
+                      : cafe.amenities?.has_wifi === false
+                      ? 'Tanpa Wi-Fi'
+                      : cafe.amenities?.wifi_speed_mbps
+                      ? `Wi-Fi ${cafe.amenities.wifi_speed_mbps} Mbps`
+                      : 'Ada Wi-Fi';
+                    return (
+                      <button
+                        key={cafe.id}
+                        type="button"
+                        onClick={() => handleFocusRecommended(cafe)}
+                        className={`snap-start w-[224px] shrink-0 rounded-2xl border p-3.5 text-left transition-colors space-y-2 ${
+                          isSelected
+                            ? 'border-crema-500 bg-crema-50/60'
+                            : 'border-canvas-border bg-white active:bg-canvas-surface'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-mono text-[9px] font-bold uppercase ${
+                              isAudited
+                                ? 'bg-emerald-50 text-emerald-800'
+                                : 'bg-canvas-surface text-roast-600'
+                            }`}
+                          >
+                            {isAudited ? 'Tersafari' : 'Terdaftar'}
+                          </span>
+                          {dist && (
+                            <span className="font-mono text-[10px] font-semibold text-crema-600">
+                              {dist}
+                            </span>
+                          )}
+                        </div>
+                        <div className="space-y-0.5">
+                          <h3 className="truncate text-[13px] font-bold text-roast-900">
+                            {cafe.name}
+                          </h3>
+                          <p className="truncate text-[11px] text-roast-500">
+                            {cafe.district || cafe.address}
+                          </p>
+                        </div>
+                        <div className="flex items-center justify-between border-t border-canvas-border pt-2 font-mono text-[10px] text-roast-600">
+                          <span>{wifiText}</span>
+                          <span className="text-crema-600 font-semibold">Lihat</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               )}
             </div>
-          )}
+
+            {/* Extra compact list preview inside Full snap */}
+            {snap === 'full' && cafes.length > 0 && (
+              <div className="space-y-2.5 pt-1">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-roast-500 font-mono">
+                  Daftar Tempat ({cafes.length})
+                </h2>
+                {cafes.slice(0, 8).map(renderCafeListRow)}
+                {cafes.length > 8 && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('explore')}
+                    className="w-full rounded-full border border-canvas-border bg-white py-2.5 text-xs font-semibold text-roast-800"
+                  >
+                    Buka semua di Jelajah ({cafes.length})
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </section>
       )}
 
       {/* Tab: Jelajah (Full Scrollable List) */}
       {activeTab === 'explore' && (
         <div
-          style={{ paddingBottom: `calc(${NAV_HEIGHT_PX + 20}px + env(safe-area-inset-bottom))` }}
-          className="fixed inset-0 z-30 flex flex-col bg-canvas-bg overflow-y-auto px-4 pt-5 space-y-4"
+          style={{
+            paddingTop: 'max(1.25rem, env(safe-area-inset-top))',
+            paddingBottom: `calc(${NAV_HEIGHT_PX + 24}px + env(safe-area-inset-bottom))`,
+          }}
+          className="fixed inset-0 z-30 flex flex-col bg-canvas-bg overflow-y-auto px-5 space-y-4"
         >
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h1 className="text-lg font-bold tracking-tight text-roast-900">
+              <h1 className="text-xl font-bold tracking-tight text-roast-900">
                 Jelajah Kafe Solo
               </h1>
               <p className="font-mono text-[11px] text-roast-500">
@@ -765,12 +939,15 @@ export default function MobileAppShell({
       {/* Tab: Tersimpan */}
       {activeTab === 'saved' && (
         <div
-          style={{ paddingBottom: `calc(${NAV_HEIGHT_PX + 20}px + env(safe-area-inset-bottom))` }}
-          className="fixed inset-0 z-30 flex flex-col bg-canvas-bg overflow-y-auto px-4 pt-5 space-y-4"
+          style={{
+            paddingTop: 'max(1.25rem, env(safe-area-inset-top))',
+            paddingBottom: `calc(${NAV_HEIGHT_PX + 24}px + env(safe-area-inset-bottom))`,
+          }}
+          className="fixed inset-0 z-30 flex flex-col bg-canvas-bg overflow-y-auto px-5 space-y-4"
         >
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h1 className="text-lg font-bold tracking-tight text-roast-900">
+              <h1 className="text-xl font-bold tracking-tight text-roast-900">
                 Tersimpan ({savedCafes.length})
               </h1>
               <p className="text-xs text-roast-500">Daftar kafe yang kamu simpan di perangkat ini.</p>
@@ -826,8 +1003,11 @@ export default function MobileAppShell({
       {/* Tab: Lainnya */}
       {activeTab === 'more' && (
         <div
-          style={{ paddingBottom: `calc(${NAV_HEIGHT_PX + 20}px + env(safe-area-inset-bottom))` }}
-          className="fixed inset-0 z-30 flex flex-col bg-canvas-bg overflow-y-auto px-4 pt-5 space-y-5"
+          style={{
+            paddingTop: 'max(1.25rem, env(safe-area-inset-top))',
+            paddingBottom: `calc(${NAV_HEIGHT_PX + 24}px + env(safe-area-inset-bottom))`,
+          }}
+          className="fixed inset-0 z-30 flex flex-col bg-canvas-bg overflow-y-auto px-5 space-y-5"
         >
           <div className="flex items-center gap-3 rounded-2xl border border-canvas-border bg-white p-4">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-canvas-border bg-canvas-surface">

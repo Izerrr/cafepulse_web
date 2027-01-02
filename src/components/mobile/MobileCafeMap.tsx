@@ -300,6 +300,22 @@ export default function MobileCafeMap({
     });
   }, [cafes, selectedCafeId, mapZoom]);
 
+  // Smoothly pan map to keep the selected cafe (from pin tap OR recommendation card) visible above the sheet
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !selectedCafeId) return;
+    const targetCafe = cafes.find((c) => c.id === selectedCafeId);
+    if (!targetCafe || targetCafe.latitude == null || targetCafe.longitude == null) return;
+    const zoom = Math.max(map.getZoom(), 14);
+    const point = map.project([targetCafe.latitude, targetCafe.longitude], zoom);
+    const offsetPoint = L.point(
+      point.x,
+      point.y + Math.round(sheetOffsetRef.current * 0.36)
+    );
+    const targetLatLng = map.unproject(offsetPoint, zoom);
+    map.flyTo(targetLatLng, zoom, { duration: 0.45 });
+  }, [selectedCafeId, cafes]);
+
   const handleLocateMe = () => {
     if (!navigator.geolocation || !mapRef.current) {
       setLocationNotice('Lokasi tidak didukung di perangkat ini.');
@@ -332,7 +348,10 @@ export default function MobileCafeMap({
 
       {/* Empty Filter Feedback Pill on Map */}
       {!controlsHidden && cafes.length === 0 && (
-        <div className="pointer-events-auto fixed left-1/2 top-20 z-20 -translate-x-1/2 flex items-center gap-2 rounded-full border border-canvas-border bg-white/95 px-4 py-2 text-xs font-semibold text-roast-900 shadow-lg backdrop-blur-md whitespace-nowrap">
+        <div
+          style={{ top: 'max(5.2rem, calc(env(safe-area-inset-top) + 4.5rem))' }}
+          className="pointer-events-auto fixed left-1/2 z-20 -translate-x-1/2 flex items-center gap-2 rounded-full border border-canvas-border bg-white/95 px-4 py-2 text-xs font-semibold text-roast-900 shadow-lg backdrop-blur-md whitespace-nowrap"
+        >
           <span>0 tempat cocok</span>
           {activeFilterCount > 0 && onResetFilters && (
             <button
