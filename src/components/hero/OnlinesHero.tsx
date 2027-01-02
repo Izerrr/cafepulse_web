@@ -78,15 +78,15 @@ export default function OnlinesHero({
           whileHover={{ scale: 1.03, cursor: 'grab' }}
           whileDrag={{ scale: 1.06, cursor: 'grabbing', zIndex: 40 }}
           animate={{
-            y: [0, -8, 0],
-            rotate: [3.5, 4.5, 3.5],
+            y: [0, -6, 0],
+            rotate: [2.5, 3.2, 2.5],
           }}
           transition={{
             duration: 6,
             repeat: Infinity,
             ease: 'easeInOut',
           }}
-          className="hidden md:flex absolute top-12 left-6 lg:left-14 z-10 flex-col gap-2 p-3.5 rounded-2xl border border-canvas-border bg-white/95 shadow-md backdrop-blur-md max-w-[210px]"
+          className="hidden lg:flex absolute top-8 left-4 xl:left-10 z-10 flex-col gap-2 p-3.5 rounded-2xl border border-canvas-border bg-white/95 shadow-md backdrop-blur-md max-w-[205px]"
         >
           <div className="flex items-center gap-2 text-crema-600">
             <div className="flex h-6 w-6 items-center justify-center rounded-full bg-crema-100">
@@ -111,15 +111,15 @@ export default function OnlinesHero({
           whileHover={{ scale: 1.03, cursor: 'grab' }}
           whileDrag={{ scale: 1.06, cursor: 'grabbing', zIndex: 40 }}
           animate={{
-            y: [0, 8, 0],
-            rotate: [-4.2, -3.2, -4.2],
+            y: [0, 6, 0],
+            rotate: [-2.5, -1.8, -2.5],
           }}
           transition={{
             duration: 7,
             repeat: Infinity,
             ease: 'easeInOut',
           }}
-          className="hidden lg:flex absolute bottom-24 right-8 lg:right-16 z-10"
+          className="hidden xl:flex absolute bottom-8 right-6 xl:right-10 z-10"
         >
           <TypingCodeBlock cafes={cafes} />
         </motion.div>
@@ -140,7 +140,7 @@ export default function OnlinesHero({
               repeat: Infinity,
               ease: 'easeInOut',
             }}
-            className="hidden sm:flex absolute top-12 right-6 lg:right-24 z-10 comentario-figma__burbuja"
+            className="hidden lg:flex absolute top-8 right-4 xl:right-10 z-10 comentario-figma__burbuja"
           >
             <div className="relative w-8 h-8 shrink-0 rounded-full overflow-hidden border border-crema-300 shadow-xs">
               <Image
@@ -182,7 +182,7 @@ export default function OnlinesHero({
               repeat: Infinity,
               ease: 'easeInOut',
             }}
-            className="hidden md:flex absolute bottom-24 left-8 lg:left-20 z-10 comentario-figma__burbuja"
+            className="hidden lg:flex absolute bottom-10 left-4 xl:left-10 z-10 comentario-figma__burbuja"
           >
             <div className="relative w-8 h-8 shrink-0 rounded-full overflow-hidden border border-crema-300 shadow-xs">
               <Image
@@ -276,30 +276,30 @@ export default function OnlinesHero({
           </h1>
         </motion.div>
 
-        {/* Floating Welcoming Badges (Coffee, Book, Nature) */}
-        <div className="hidden lg:block pointer-events-none" aria-hidden="true">
+        {/* Floating Welcoming Badges — pinned cleanly to outer lanes (never overlap center column) */}
+        <div className="hidden xl:block pointer-events-none" aria-hidden="true">
           <motion.div
-            animate={{ y: [0, -6, 0], rotate: [0, 4, 0] }}
+            animate={{ y: [0, -5, 0], rotate: [-2, 1, -2] }}
             transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
-            className="absolute top-28 left-[38%] rounded-full bg-white/95 border border-canvas-border px-3.5 py-1.5 shadow-md backdrop-blur-md flex items-center gap-1.5 pointer-events-auto cursor-grab text-xs font-semibold text-roast-850"
+            className="absolute top-[46%] left-6 xl:left-12 rounded-full bg-white/95 border border-canvas-border px-3.5 py-1.5 shadow-md backdrop-blur-md flex items-center gap-1.5 pointer-events-auto cursor-grab text-xs font-semibold text-roast-850"
           >
             <span>☕</span>
             <span>Kopi Pilihan</span>
           </motion.div>
 
           <motion.div
-            animate={{ y: [0, 7, 0], rotate: [0, -3, 0] }}
+            animate={{ y: [0, 6, 0], rotate: [2, -1, 2] }}
             transition={{ duration: 5.8, repeat: Infinity, ease: 'easeInOut' }}
-            className="absolute top-24 right-[34%] rounded-full bg-white/95 border border-canvas-border px-3.5 py-1.5 shadow-md backdrop-blur-md flex items-center gap-1.5 pointer-events-auto cursor-grab text-xs font-semibold text-roast-850"
+            className="absolute top-[36%] right-6 xl:right-12 rounded-full bg-white/95 border border-canvas-border px-3.5 py-1.5 shadow-md backdrop-blur-md flex items-center gap-1.5 pointer-events-auto cursor-grab text-xs font-semibold text-roast-850"
           >
             <span>🌿</span>
             <span>Sudut Asri</span>
           </motion.div>
 
           <motion.div
-            animate={{ y: [0, -5, 0] }}
+            animate={{ y: [0, -4, 0] }}
             transition={{ duration: 6.5, repeat: Infinity, ease: 'easeInOut' }}
-            className="absolute bottom-28 left-[44%] rounded-full bg-white/95 border border-canvas-border px-3.5 py-1.5 shadow-md backdrop-blur-md flex items-center gap-1.5 pointer-events-auto cursor-grab text-xs font-semibold text-roast-850"
+            className="absolute bottom-28 left-8 xl:left-16 rounded-full bg-white/95 border border-canvas-border px-3.5 py-1.5 shadow-md backdrop-blur-md flex items-center gap-1.5 pointer-events-auto cursor-grab text-xs font-semibold text-roast-850"
           >
             <BookOpen className="w-3.5 h-3.5 text-crema-500" />
             <span>Nyaman Nugas</span>
@@ -307,7 +307,7 @@ export default function OnlinesHero({
         </div>
 
         {/* Direct, natural copywriting */}
-        <div className="mt-8 max-w-2xl text-center z-10">
+        <div className="mt-8 max-w-lg text-center z-10 px-2">
           <p className="text-sm sm:text-base font-normal leading-relaxed text-roast-700">
             Cari kafe, warkop, dan ruang kerja di Solo. Cek Wi-Fi, colokan, dan jam buka sebelum jalan.
           </p>
