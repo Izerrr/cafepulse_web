@@ -22,3 +22,12 @@ export function formatDistanceId(km: number): string {
   if (km < 1) return `${Math.max(50, Math.round((km * 1000) / 50) * 50)} m`;
   return `${km.toFixed(1).replace('.', ',')} km`;
 }
+
+/**
+ * Rough in-city motorbike travel time estimate (~22 km/h avg in Surakarta).
+ */
+export function formatMotorEta(km: number): string {
+  if (!Number.isFinite(km) || km < 0) return '';
+  const mins = Math.max(2, Math.round((km / 22) * 60));
+  return `~${mins} mnt`;
+}

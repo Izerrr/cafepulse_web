@@ -173,9 +173,9 @@ export default function CafeDetailModal({
       };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <div
-        className="fixed inset-0 bg-roast-950/50 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 overflow-hidden overscroll-contain bg-roast-950/50 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
 
@@ -183,15 +183,23 @@ export default function CafeDetailModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="cafe-detail-title"
-        className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-canvas-border bg-white text-roast-900 shadow-2xl overflow-hidden"
+        className="relative z-10 flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-t-3xl border border-canvas-border bg-white text-roast-900 shadow-2xl overflow-hidden overscroll-contain sm:max-h-[90vh] sm:rounded-2xl pb-[env(safe-area-inset-bottom)] sm:pb-0"
       >
-        <div className="flex items-center justify-between border-b border-canvas-border bg-canvas-surface px-6 py-4">
-          <div className="flex items-center gap-2 text-xs text-roast-500">
-            <span className="font-mono font-semibold text-roast-900">Kafe #{currentCafe.id}</span>
-            <span>/ Suasana &amp; Fasilitas Lengkap</span>
+        <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-roast-200 sm:hidden" aria-hidden="true" />
+        <div className="flex items-center justify-between gap-2 border-b border-canvas-border bg-canvas-surface px-4 py-3 sm:px-6 sm:py-4">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 font-mono text-[11px] font-bold uppercase ${
+                isSafaried
+                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                  : 'bg-white text-roast-600 border border-canvas-border'
+              }`}
+            >
+              {isSafaried ? 'Tersafari' : 'Belum Disafari'}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             {onReview && (
               <button
                 type="button"
@@ -199,9 +207,9 @@ export default function CafeDetailModal({
                   onClose();
                   onReview(currentCafe);
                 }}
-                className="flex items-center gap-1.5 rounded-full bg-crema-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-crema-600"
+                className="flex h-10 items-center gap-1.5 rounded-full bg-crema-500 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-crema-600 sm:h-auto sm:py-1.5 sm:px-3"
               >
-                <MessageSquarePlus className="h-3 w-3" />
+                <MessageSquarePlus className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Beri Rating</span>
               </button>
             )}
@@ -213,10 +221,10 @@ export default function CafeDetailModal({
                   onClose();
                   onEdit(currentCafe);
                 }}
-                className="flex items-center gap-1.5 rounded-full border border-canvas-border bg-white px-3 py-1.5 text-xs font-semibold text-roast-900 transition-colors hover:border-canvas-border-hover hover:bg-canvas-bg"
+                className="flex h-10 items-center gap-1.5 rounded-full border border-canvas-border bg-white px-3 text-xs font-semibold text-roast-900 transition-colors hover:border-canvas-border-hover hover:bg-canvas-bg sm:h-auto sm:py-1.5"
               >
-                <Edit2 className="h-3 w-3" />
-                <span>Edit Data</span>
+                <Edit2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span className="hidden sm:inline">Edit Data</span>
               </button>
             )}
 
@@ -232,29 +240,30 @@ export default function CafeDetailModal({
                   deleteMutation.mutate(currentCafe.id);
                 }}
                 title="Hapus kafe (klik 2x untuk konfirmasi)"
-                className={`flex items-center justify-center rounded-full border px-2.5 h-7 text-[11px] font-semibold transition-colors ${
+                className={`flex h-10 min-w-10 items-center justify-center rounded-full border px-2.5 text-[11px] font-semibold transition-colors sm:h-8 sm:min-w-8 ${
                   confirmDelete
                     ? 'border-rose-600 bg-rose-600 text-white'
                     : 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white'
                 }`}
               >
-                {confirmDelete ? 'Yakin?' : <Trash2 className="h-3.5 w-3.5" />}
+                {confirmDelete ? 'Yakin?' : <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />}
               </button>
             )}
 
             <button
               type="button"
               onClick={handleShare}
-              className="flex items-center gap-1.5 rounded-full border border-canvas-border bg-white px-3 py-1.5 text-xs font-semibold text-roast-900 transition-colors hover:border-canvas-border-hover hover:bg-canvas-bg"
+              aria-label="Bagikan kafe"
+              className="flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full border border-canvas-border bg-white px-3 text-xs font-semibold text-roast-900 transition-colors hover:border-canvas-border-hover hover:bg-canvas-bg sm:h-auto sm:py-1.5"
             >
               {copiedShare ? (
                 <>
-                  <Check className="h-3 w-3 text-emerald-600" />
+                  <Check className="h-3.5 w-3.5 text-emerald-600" strokeWidth={1.75} />
                   <span className="hidden sm:inline">Tersalin</span>
                 </>
               ) : (
                 <>
-                  <Share2 className="h-3 w-3" />
+                  <Share2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span className="hidden sm:inline">Bagikan</span>
                 </>
               )}
@@ -264,9 +273,9 @@ export default function CafeDetailModal({
               type="button"
               onClick={onClose}
               aria-label="Tutup detail kafe"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-canvas-border bg-white text-roast-400 transition-colors hover:text-roast-900 hover:border-canvas-border-hover"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-canvas-border bg-white text-roast-600 transition-colors hover:text-roast-900 hover:border-canvas-border-hover sm:h-9 sm:w-9"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" strokeWidth={1.75} />
             </button>
           </div>
         </div>

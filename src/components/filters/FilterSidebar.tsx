@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bookmark,
   Car,
@@ -387,6 +387,15 @@ export default function FilterSidebar({
 }: FilterSidebarProps) {
   const activeCount = countActiveExplorerFilters(filters);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileOpen, onCloseMobile]);
+
   return (
     <>
       {/* Desktop Sticky Left Sidebar */}
@@ -425,20 +434,20 @@ export default function FilterSidebar({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end">
           <div
-            className="fixed inset-0 bg-roast-950/50 backdrop-blur-sm"
+            className="fixed inset-0 bg-roast-950/50 backdrop-blur-sm overflow-hidden overscroll-contain"
             onClick={onCloseMobile}
           />
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Filter pencarian kafe"
-            className="relative z-10 flex max-h-[88dvh] flex-col rounded-t-3xl bg-white shadow-2xl"
+            className="relative z-10 mx-auto flex max-h-[88dvh] w-full max-w-xl flex-col rounded-t-3xl bg-white shadow-2xl overscroll-contain"
           >
-            <div className="flex items-center justify-between border-b border-canvas-border px-5 py-4">
+            <div className="flex items-center justify-between border-b border-canvas-border px-5 py-3.5">
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold text-roast-900">Filter</h2>
                 {activeCount > 0 && (
-                  <span className="rounded-full bg-roast-900 px-2 py-0.5 font-mono text-[10px] font-bold text-white">
+                  <span className="rounded-full bg-roast-900 px-2 py-0.5 font-mono text-[11px] font-bold text-white">
                     {activeCount}
                   </span>
                 )}
@@ -447,13 +456,13 @@ export default function FilterSidebar({
                 type="button"
                 onClick={onCloseMobile}
                 aria-label="Tutup filter"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-canvas-border text-roast-600 hover:text-roast-900"
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-canvas-border text-roast-700 hover:text-roast-900"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-5 py-4">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4">
               <FilterControls
                 filters={filters}
                 onChange={onChange}
