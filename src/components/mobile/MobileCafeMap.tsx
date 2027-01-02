@@ -1,25 +1,14 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Crosshair, Loader2 } from 'lucide-react';
+import { Crosshair, Loader2, LocateFixed, RotateCcw } from 'lucide-react';
 import { Cafe } from '@/types/cafe';
 import { normalizeCrowdDensity } from '@/lib/api';
+import { GeoCoords, haversineKm } from '@/lib/geo';
 
 const SOLO_CENTER: [number, number] = [-7.562, 110.818];
-
-function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
 
 const COFFEE_SVG =
   '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/></svg>';
@@ -38,7 +27,11 @@ interface MobileCafeMapProps {
   selectedCafeId: number | null;
   onSelectPin: (cafe: Cafe) => void;
   onTapMap?: () => void;
+  onUserLocation?: (coords: GeoCoords) => void;
+  activeFilterCount?: number;
+  onResetFilters?: () => void;
   sheetOffsetPx?: number;
+  controlsHidden?: boolean;
 }
 
 export default function MobileCafeMap({
@@ -46,7 +39,11 @@ export default function MobileCafeMap({
   selectedCafeId,
   onSelectPin,
   onTapMap,
+  onUserLocation,
+  activeFilterCount = 0,
+  onResetFilters,
   sheetOffsetPx = 220,
+  controlsHidden = false,
 }: MobileCafeMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -56,48 +53,27 @@ export default function MobileCafeMap({
   const hasAutoCenteredRef = useRef(false);
   const [mapZoom, setMapZoom] = useState(13);
   const [locating, setLocating] = useState(false);
+  const [awayFromSolo, setAwayFromSolo] = useState(false);
   const [locationNotice, setLocationNotice] = useState<string | null>(null);
 
   const onSelectPinRef = useRef(onSelectPin);
   const onTapMapRef = useRef(onTapMap);
+  const onUserLocationRef = useRef(onUserLocation);
   const sheetOffsetRef = useRef(sheetOffsetPx);
 
   useEffect(() => {
     onSelectPinRef.current = onSelectPin;
     onTapMapRef.current = onTapMap;
+    onUserLocationRef.current = onUserLocation;
     sheetOffsetRef.current = sheetOffsetPx;
-  }, [onSelectPin, onTapMap, sheetOffsetPx]);
+  }, [onSelectPin, onTapMap, onUserLocation, sheetOffsetPx]);
 
-  useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
-
-    const map = L.map(containerRef.current, {
-      center: SOLO_CENTER,
-      zoom: 13,
-      zoomControl: false,
-      attributionControl: true,
-    });
-
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap',
-    }).addTo(map);
-
-    map.attributionControl?.setPosition('topright');
-
-    const layer = L.layerGroup().addTo(map);
-    map.on('zoomend', () => setMapZoom(map.getZoom()));
-    map.on('click', () => onTapMapRef.current?.());
-
-    mapRef.current = map;
-    layerRef.current = layer;
-
-    const resizeTimer = window.setTimeout(() => map.invalidateSize(), 200);
-
-    // Gently ask for location once on mobile so user sees their live blue dot
-    const renderUserPosition = (pos: GeolocationPosition, forceFly = false) => {
+  const applyUserPosition = useCallback(
+    (map: L.Map, pos: GeolocationPosition, forceFly: boolean) => {
       const coords: [number, number] = [pos.coords.latitude, pos.coords.longitude];
       const accuracy = Math.min(Math.max(pos.coords.accuracy || 0, 15), 400);
+
+      onUserLocationRef.current?.({ lat: coords[0], lng: coords[1] });
 
       if (!userAccuracyRef.current) {
         userAccuracyRef.current = L.circle(coords, {
@@ -134,16 +110,58 @@ export default function MobileCafeMap({
         map.flyTo(coords, 15, { duration: 0.55 });
       } else if (!hasAutoCenteredRef.current) {
         hasAutoCenteredRef.current = true;
-        if (haversineKm(coords[0], coords[1], SOLO_CENTER[0], SOLO_CENTER[1]) <= 25) {
+        const dist = haversineKm(
+          { lat: coords[0], lng: coords[1] },
+          { lat: SOLO_CENTER[0], lng: SOLO_CENTER[1] }
+        );
+        if (dist <= 25) {
           map.flyTo(coords, 14, { duration: 0.6 });
         }
       }
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    const map = L.map(containerRef.current, {
+      center: SOLO_CENTER,
+      zoom: 13,
+      zoomControl: false,
+      attributionControl: true,
+    });
+
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap',
+    }).addTo(map);
+
+    map.attributionControl?.setPosition('topright');
+
+    const layer = L.layerGroup().addTo(map);
+    const updateSoloDist = () => {
+      const c = map.getCenter();
+      const d = haversineKm(
+        { lat: c.lat, lng: c.lng },
+        { lat: SOLO_CENTER[0], lng: SOLO_CENTER[1] }
+      );
+      setAwayFromSolo(d > 8);
     };
+
+    map.on('zoomend', () => setMapZoom(map.getZoom()));
+    map.on('moveend', updateSoloDist);
+    map.on('click', () => onTapMapRef.current?.());
+
+    mapRef.current = map;
+    layerRef.current = layer;
+
+    const resizeTimer = window.setTimeout(() => map.invalidateSize(), 200);
 
     let watchId: number | null = null;
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
       watchId = navigator.geolocation.watchPosition(
-        (pos) => renderUserPosition(pos, false),
+        (pos) => applyUserPosition(map, pos, false),
         () => {
           // Silently keep Solo center if denied or unavailable on initial load
         },
@@ -162,7 +180,7 @@ export default function MobileCafeMap({
       mapRef.current = null;
       layerRef.current = null;
     };
-  }, []);
+  }, [applyUserPosition]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -226,7 +244,7 @@ export default function MobileCafeMap({
         onSelectPinRef.current(cafe);
         const point = map.project([lat, lng], map.getZoom());
         const target = map.unproject(
-          [point.x, point.y + Math.round(sheetOffsetRef.current * 0.38)],
+          [point.x, point.y + Math.round(sheetOffsetRef.current * 0.34)],
           map.getZoom()
         );
         map.panTo(target, { animate: true, duration: 0.35 });
@@ -292,44 +310,7 @@ export default function MobileCafeMap({
     setLocationNotice(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const map = mapRef.current;
-        if (map) {
-          const coords: [number, number] = [pos.coords.latitude, pos.coords.longitude];
-          const accuracy = Math.min(Math.max(pos.coords.accuracy || 0, 15), 400);
-
-          if (!userAccuracyRef.current) {
-            userAccuracyRef.current = L.circle(coords, {
-              radius: accuracy,
-              color: '#0284C7',
-              weight: 1,
-              opacity: 0.25,
-              fillColor: '#0284C7',
-              fillOpacity: 0.08,
-              interactive: false,
-            }).addTo(map);
-          } else {
-            userAccuracyRef.current.setLatLng(coords);
-            userAccuracyRef.current.setRadius(accuracy);
-          }
-
-          if (!userMarkerRef.current) {
-            const dotIcon = L.divIcon({
-              className: 'cafepulse-user-dot-icon',
-              html: '<div class="cp-user-location"><div class="cp-user-pulse"></div><div class="cp-user-dot"></div></div>',
-              iconSize: [16, 16],
-              iconAnchor: [8, 8],
-            });
-            userMarkerRef.current = L.marker(coords, {
-              icon: dotIcon,
-              interactive: false,
-              zIndexOffset: 1000,
-            }).addTo(map);
-          } else {
-            userMarkerRef.current.setLatLng(coords);
-          }
-
-          map.flyTo(coords, 15, { duration: 0.55 });
-        }
+        if (mapRef.current) applyUserPosition(mapRef.current, pos, true);
         setLocating(false);
       },
       () => {
@@ -341,10 +322,32 @@ export default function MobileCafeMap({
     );
   };
 
+  const handleResetToSolo = () => {
+    mapRef.current?.flyTo(SOLO_CENTER, 13, { duration: 0.55 });
+  };
+
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full z-0" />
-      {locationNotice && (
+
+      {/* Empty Filter Feedback Pill on Map */}
+      {!controlsHidden && cafes.length === 0 && (
+        <div className="pointer-events-auto fixed left-1/2 top-20 z-20 -translate-x-1/2 flex items-center gap-2 rounded-full border border-canvas-border bg-white/95 px-4 py-2 text-xs font-semibold text-roast-900 shadow-lg backdrop-blur-md whitespace-nowrap">
+          <span>0 tempat cocok</span>
+          {activeFilterCount > 0 && onResetFilters && (
+            <button
+              type="button"
+              onClick={onResetFilters}
+              className="inline-flex items-center gap-1 rounded-full bg-roast-900 px-2.5 py-0.5 text-[11px] font-semibold text-white"
+            >
+              <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
+              <span>Reset</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {locationNotice && !controlsHidden && (
         <div
           role="status"
           style={{ bottom: `calc(${sheetOffsetPx + 66}px + env(safe-area-inset-bottom))` }}
@@ -353,20 +356,38 @@ export default function MobileCafeMap({
           {locationNotice}
         </div>
       )}
-      <button
-        type="button"
-        onClick={handleLocateMe}
-        disabled={locating}
-        aria-label="Pusatkan ke lokasiku"
-        style={{ bottom: `calc(${sheetOffsetPx + 14}px + env(safe-area-inset-bottom))` }}
-        className="fixed right-3.5 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-canvas-border bg-white/95 text-roast-900 shadow-md backdrop-blur-md active:scale-95 transition-[bottom,transform] duration-300"
-      >
-        {locating ? (
-          <Loader2 className="h-4 w-4 animate-spin text-crema-500" strokeWidth={1.75} />
-        ) : (
-          <Crosshair className="h-4 w-4 text-crema-600" strokeWidth={1.75} />
-        )}
-      </button>
+
+      {!controlsHidden && (
+        <div
+          style={{ bottom: `calc(${sheetOffsetPx + 14}px + env(safe-area-inset-bottom))` }}
+          className="fixed right-3.5 z-20 flex flex-col gap-2 transition-[bottom] duration-300"
+        >
+          {awayFromSolo && (
+            <button
+              type="button"
+              onClick={handleResetToSolo}
+              aria-label="Kembali ke pusat Solo"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-canvas-border bg-white/95 text-roast-800 shadow-md backdrop-blur-md active:scale-95"
+            >
+              <LocateFixed className="h-4 w-4 text-roast-700" strokeWidth={1.75} />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleLocateMe}
+            disabled={locating}
+            aria-label="Pusatkan ke lokasiku"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-canvas-border bg-white/95 text-roast-900 shadow-md backdrop-blur-md active:scale-95"
+          >
+            {locating ? (
+              <Loader2 className="h-4 w-4 animate-spin text-crema-500" strokeWidth={1.75} />
+            ) : (
+              <Crosshair className="h-4 w-4 text-crema-600" strokeWidth={1.75} />
+            )}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

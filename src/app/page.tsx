@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -40,6 +40,7 @@ import Footer from '@/components/footer/Footer';
 import { useBookmarks } from '@/hooks/useBookmarks';
 import { useUserRole } from '@/hooks/useUserRole';
 import { useIsMobile } from '@/hooks/useIsMobile';
+import { GeoCoords, haversineKm } from '@/lib/geo';
 
 const CafeInteractiveMap = dynamic(
   () => import('@/components/map/CafeInteractiveMap'),
@@ -57,7 +58,7 @@ const CafeInteractiveMap = dynamic(
 );
 
 type ViewMode = 'both' | 'map' | 'grid';
-type SortMode = 'relevant' | 'wifi_desc' | 'audited_desc';
+type SortMode = 'relevant' | 'wifi_desc' | 'audited_desc' | 'nearest';
 
 const GRID_PAGE_SIZE = 24;
 
@@ -82,6 +83,8 @@ export default function HomePage() {
   });
 
   const [selectedCafe, setSelectedCafe] = useState<Cafe | null>(null);
+  const [userLocation, setUserLocation] = useState<GeoCoords | null>(null);
+  const handledDeepLinkRef = useRef(false);
   const [editingCafe, setEditingCafe] = useState<Cafe | null>(null);
   const [reviewingCafe, setReviewingCafe] = useState<Cafe | null>(null);
   const [auditCandidate, setAuditCandidate] = useState<MapsPlaceCandidate | null>(null);
@@ -154,6 +157,7 @@ export default function HomePage() {
   const {
     data: cafeResponse,
     isLoading,
+    isFetching,
     isError,
     error,
     refetch,
@@ -164,6 +168,23 @@ export default function HomePage() {
   });
 
   const allCafes = useMemo(() => cafeResponse?.data || [], [cafeResponse?.data]);
+
+  // Open cafe detail modal automatically when shared via /?cafe=<id>
+  useEffect(() => {
+    if (handledDeepLinkRef.current || allCafes.length === 0 || typeof window === 'undefined') return;
+    const rawId = new URLSearchParams(window.location.search).get('cafe');
+    if (!rawId) {
+      handledDeepLinkRef.current = true;
+      return;
+    }
+    const targetId = Number(rawId);
+    handledDeepLinkRef.current = true;
+    const found = allCafes.find((c) => c.id === targetId);
+    if (found) {
+      const raf = window.requestAnimationFrame(() => setSelectedCafe(found));
+      return () => window.cancelAnimationFrame(raf);
+    }
+  }, [allCafes]);
   const auditedCount = useMemo(
     () => allCafes.filter((c) => Boolean(c.amenities)).length,
     [allCafes]
@@ -269,8 +290,21 @@ export default function HomePage() {
         return tb - ta;
       });
     }
+    if (sortMode === 'nearest' && userLocation) {
+      return [...list].sort((a, b) => {
+        const da =
+          a.latitude != null && a.longitude != null
+            ? haversineKm(userLocation, { lat: a.latitude, lng: a.longitude })
+            : Number.POSITIVE_INFINITY;
+        const db =
+          b.latitude != null && b.longitude != null
+            ? haversineKm(userLocation, { lat: b.latitude, lng: b.longitude })
+            : Number.POSITIVE_INFINITY;
+        return da - db;
+      });
+    }
     return list;
-  }, [allCafes, filters, bookmarkedIds, sortMode]);
+  }, [allCafes, filters, bookmarkedIds, sortMode, userLocation]);
 
   const filterKey = useMemo(
     () => JSON.stringify([filters, sortMode]),
@@ -326,8 +360,11 @@ export default function HomePage() {
             totalCafes={allCafes.length}
             auditedCount={auditedCount}
             isLoading={isLoading}
+            isRefreshing={isFetching}
             isError={isError}
             onRetry={() => void refetch()}
+            userLocation={userLocation}
+            onUserLocation={setUserLocation}
             filters={filters}
             onChangeFilters={setFilters}
             onResetFilters={resetAllFilters}

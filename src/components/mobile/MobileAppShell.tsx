@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
@@ -21,17 +21,20 @@ import {
   Navigation,
   Plug,
   PlusCircle,
+  RefreshCw,
   RotateCcw,
   Search,
   Share2,
   Star,
   Trees,
   Wifi,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { Cafe } from '@/types/cafe';
 import { getGoogleMapsPlaceUrl, normalizeCrowdDensity } from '@/lib/api';
 import { COMMUNITY_FORM_LINKS } from '@/lib/communityLinks';
+import { GeoCoords, formatDistanceId, haversineKm } from '@/lib/geo';
 import CafePulseLogoMark from '@/components/brand/CafePulseLogo';
 import {
   ExplorerFilterState,
@@ -49,7 +52,7 @@ const MobileCafeMap = dynamic(() => import('@/components/mobile/MobileCafeMap'),
 });
 
 type MobileTab = 'map' | 'explore' | 'saved' | 'more';
-type SortMode = 'relevant' | 'wifi_desc' | 'audited_desc';
+type SortMode = 'relevant' | 'wifi_desc' | 'audited_desc' | 'nearest';
 type SheetSnap = 'peek' | 'half';
 
 const NAV_HEIGHT_PX = 64;
@@ -64,8 +67,11 @@ interface MobileAppShellProps {
   totalCafes: number;
   auditedCount: number;
   isLoading: boolean;
+  isRefreshing?: boolean;
   isError: boolean;
   onRetry: () => void;
+  userLocation: GeoCoords | null;
+  onUserLocation: (coords: GeoCoords) => void;
   filters: ExplorerFilterState;
   onChangeFilters: (next: ExplorerFilterState) => void;
   onResetFilters: () => void;
@@ -91,8 +97,11 @@ export default function MobileAppShell({
   totalCafes,
   auditedCount,
   isLoading,
+  isRefreshing = false,
   isError,
   onRetry,
+  userLocation,
+  onUserLocation,
   filters,
   onChangeFilters,
   onResetFilters,
@@ -116,7 +125,39 @@ export default function MobileAppShell({
   const [selectedPin, setSelectedPin] = useState<Cafe | null>(null);
   const [visibleLimit, setVisibleLimit] = useState(24);
   const [sharedId, setSharedId] = useState<number | null>(null);
+  const [isOffline, setIsOffline] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const touchStartY = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncOnline = () => setIsOffline(!navigator.onLine);
+    const raf = window.requestAnimationFrame(syncOnline);
+    window.addEventListener('online', syncOnline);
+    window.addEventListener('offline', syncOnline);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('online', syncOnline);
+      window.removeEventListener('offline', syncOnline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.visualViewport) return;
+    const vv = window.visualViewport;
+    const baseHeight = window.innerHeight;
+    const handleResize = () => {
+      setKeyboardOpen(baseHeight - vv.height > 140);
+    };
+    vv.addEventListener('resize', handleResize);
+    return () => vv.removeEventListener('resize', handleResize);
+  }, []);
+
+  const getDistanceLabel = (cafe: Cafe): string | null => {
+    if (!userLocation || cafe.latitude == null || cafe.longitude == null) return null;
+    const km = haversineKm(userLocation, { lat: cafe.latitude, lng: cafe.longitude });
+    return formatDistanceId(km) || null;
+  };
 
   const activeFilterCount = countActiveExplorerFilters(filters);
 
@@ -131,14 +172,17 @@ export default function MobileAppShell({
   };
 
   const handleShareCafe = async (cafe: Cafe) => {
-    const mapsUrl = getGoogleMapsPlaceUrl(cafe);
-    const shareText = `${cafe.name} — ${cafe.address}\n${mapsUrl}`;
+    const deepUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}/?cafe=${cafe.id}`
+        : getGoogleMapsPlaceUrl(cafe);
+    const shareText = `${cafe.name} (${cafe.district || 'Surakarta'})\n${deepUrl}`;
     try {
       if (navigator.share) {
         await navigator.share({
           title: `${cafe.name} — cafepulse.`,
           text: `${cafe.name} (${cafe.district || 'Surakarta'})`,
-          url: mapsUrl,
+          url: deepUrl,
         });
       } else {
         await navigator.clipboard.writeText(shareText);
@@ -211,6 +255,7 @@ export default function MobileAppShell({
   const renderCafeListRow = (cafe: Cafe) => {
     const saved = isBookmarked(cafe.id);
     const isAudited = Boolean(cafe.amenities);
+    const dist = getDistanceLabel(cafe);
     return (
       <div
         key={cafe.id}
@@ -225,6 +270,11 @@ export default function MobileAppShell({
               }`}
             />
             <h3 className="truncate text-xs font-bold text-roast-900">{cafe.name}</h3>
+            {dist && (
+              <span className="shrink-0 rounded-full bg-crema-50 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-crema-700">
+                {dist}
+              </span>
+            )}
           </div>
           <p className="truncate text-[11px] text-roast-500">
             {cafe.district || cafe.address}
@@ -276,7 +326,9 @@ export default function MobileAppShell({
   ];
 
   const currentMapSheetOffset =
-    activeTab === 'map' ? SHEET_HEIGHT_PX[snap] + NAV_HEIGHT_PX : NAV_HEIGHT_PX;
+    activeTab === 'map'
+      ? SHEET_HEIGHT_PX[snap] + (keyboardOpen ? 0 : NAV_HEIGHT_PX)
+      : NAV_HEIGHT_PX;
 
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-canvas-bg text-roast-900">
@@ -291,7 +343,11 @@ export default function MobileAppShell({
           onTapMap={() => {
             if (snap !== 'peek') setSnap('peek');
           }}
+          onUserLocation={onUserLocation}
+          activeFilterCount={activeFilterCount}
+          onResetFilters={onResetFilters}
           sheetOffsetPx={currentMapSheetOffset}
+          controlsHidden={activeTab !== 'map' || keyboardOpen}
         />
       </div>
 
@@ -323,6 +379,13 @@ export default function MobileAppShell({
             </button>
           </div>
 
+          {isOffline && (
+            <div className="pointer-events-auto inline-flex items-center gap-1.5 self-start rounded-full border border-roast-200 bg-roast-900/92 px-3 py-1.5 text-[11px] font-medium text-white shadow-sm backdrop-blur-md">
+              <WifiOff className="h-3.5 w-3.5 text-crema-300" strokeWidth={1.75} />
+              <span>Sedang offline — menampilkan data terakhir</span>
+            </div>
+          )}
+
           {maintenanceBanner && (
             <div className="pointer-events-auto rounded-2xl border border-amber-300 bg-amber-50/95 px-3.5 py-2 text-[11px] font-medium text-amber-900 shadow-sm backdrop-blur-md">
               {maintenanceBanner}
@@ -336,10 +399,12 @@ export default function MobileAppShell({
         <section
           aria-label="Pencarian cepat peta"
           style={{
-            bottom: `calc(${NAV_HEIGHT_PX}px + env(safe-area-inset-bottom))`,
+            bottom: keyboardOpen
+              ? '0px'
+              : `calc(${NAV_HEIGHT_PX}px + env(safe-area-inset-bottom))`,
             height: `${SHEET_HEIGHT_PX[snap]}px`,
           }}
-          className="fixed inset-x-0 z-30 flex flex-col rounded-t-[26px] border-t border-canvas-border bg-canvas-bg shadow-[0_-12px_32px_rgba(30,23,20,0.12)] transition-[height] duration-300 ease-out"
+          className="fixed inset-x-0 z-30 flex flex-col rounded-t-[26px] border-t border-canvas-border bg-canvas-bg shadow-[0_-12px_32px_rgba(30,23,20,0.12)] transition-[height,bottom] duration-300 ease-out"
         >
           <div
             onTouchStart={handleTouchStart}
@@ -449,15 +514,22 @@ export default function MobileAppShell({
                 <div className="rounded-2xl border border-crema-200 bg-white p-3.5 shadow-xs space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <span
-                        className={`inline-block rounded-full px-2 py-0.5 font-mono text-[9px] font-bold uppercase ${
-                          selectedPin.amenities
-                            ? 'bg-emerald-50 text-emerald-800'
-                            : 'bg-canvas-surface text-roast-600'
-                        }`}
-                      >
-                        {selectedPin.amenities ? 'Tersafari' : 'Belum Disafari'}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`inline-block rounded-full px-2 py-0.5 font-mono text-[9px] font-bold uppercase ${
+                            selectedPin.amenities
+                              ? 'bg-emerald-50 text-emerald-800'
+                              : 'bg-canvas-surface text-roast-600'
+                          }`}
+                        >
+                          {selectedPin.amenities ? 'Tersafari' : 'Belum Disafari'}
+                        </span>
+                        {getDistanceLabel(selectedPin) && (
+                          <span className="rounded-full bg-crema-50 px-2 py-0.5 font-mono text-[9px] font-semibold text-crema-700">
+                            {getDistanceLabel(selectedPin)}
+                          </span>
+                        )}
+                      </div>
                       <h2 className="mt-1 truncate text-sm font-bold text-roast-900">
                         {selectedPin.name}
                       </h2>
@@ -566,16 +638,30 @@ export default function MobileAppShell({
                 {cafes.length} tempat cocok
               </p>
             </div>
-            {activeFilterCount > 0 && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onResetFilters}
+                  className="inline-flex items-center gap-1 rounded-full border border-crema-200 bg-crema-50 px-3 py-1.5 text-[11px] font-semibold text-crema-700"
+                >
+                  <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
+                  <span>Reset ({activeFilterCount})</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={onResetFilters}
-                className="inline-flex items-center gap-1 rounded-full border border-crema-200 bg-crema-50 px-3 py-1.5 text-[11px] font-semibold text-crema-700"
+                onClick={onRetry}
+                disabled={isRefreshing}
+                aria-label="Muat ulang data kafe"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-canvas-border bg-white text-roast-700 disabled:opacity-50"
               >
-                <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
-                <span>Reset ({activeFilterCount})</span>
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin text-crema-500' : ''}`}
+                  strokeWidth={1.75}
+                />
               </button>
-            )}
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -620,6 +706,7 @@ export default function MobileAppShell({
             {(
               [
                 ['relevant', 'Relevan'],
+                ...(userLocation ? [['nearest', 'Terdekat'] as [SortMode, string]] : []),
                 ['wifi_desc', 'Wi-Fi Tercepat'],
                 ['audited_desc', 'Terbaru Dicek'],
               ] as Array<[SortMode, string]>
@@ -808,7 +895,8 @@ export default function MobileAppShell({
         </div>
       )}
 
-      {/* Fixed Bottom Navigation Bar (4 Tabs, thumb-friendly) */}
+      {/* Fixed Bottom Navigation Bar (hidden while soft keyboard is open) */}
+      {!keyboardOpen && (
       <nav
         aria-label="Navigasi utama mobile"
         style={{ height: `calc(${NAV_HEIGHT_PX}px + env(safe-area-inset-bottom))` }}
@@ -840,6 +928,7 @@ export default function MobileAppShell({
           );
         })}
       </nav>
+      )}
     </div>
   );
 }
