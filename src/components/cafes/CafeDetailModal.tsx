@@ -47,6 +47,10 @@ import {
   Coffee,
   Music,
   Ruler,
+  Utensils,
+  Croissant,
+  Bike,
+  CheckCircle2,
 } from 'lucide-react';
 
 interface CafeDetailModalProps {
@@ -418,152 +422,266 @@ export default function CafeDetailModal({
             )}
           </div>
 
-          {isSafaried && (
-          <div>
-            <h3 className="text-xs font-mono font-semibold text-roast-400 uppercase tracking-wider mb-3">
-              Fasilitas Pendukung
-            </h3>
+          {isSafaried && (() => {
+            const sd = amenities?.specs_detail;
+            const hasDetailedPrice = Boolean(
+              sd?.price?.drink || sd?.price?.food || sd?.price?.pastry
+            );
+            const hasPrice = hasDetailedPrice || Boolean(amenities?.price_tier);
 
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 text-xs">
-              <div
-                className={`flex items-center gap-2 rounded-xl border p-3 ${
-                  amenities?.air_conditioned
-                    ? 'border-canvas-border bg-white text-roast-900 font-medium'
-                    : 'border-canvas-border/50 bg-canvas-surface text-roast-400'
-                }`}
-              >
-                <Wind className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
-                <span>Ruangan Ber-AC</span>
-              </div>
+            const seatingValue =
+              sd?.seating_zones && sd.seating_zones.length > 0
+                ? sd.seating_zones.join(', ')
+                : amenities?.seating_type
+                ? formatEnumLabel(SEATING_TYPE_LABELS, amenities.seating_type)
+                : null;
 
-              <div
-                className={`flex items-center gap-2 rounded-xl border p-3 ${
-                  amenities?.has_outdoor
-                    ? 'border-canvas-border bg-white text-roast-900 font-medium'
-                    : 'border-canvas-border/50 bg-canvas-surface text-roast-400'
-                }`}
-              >
-                <Trees className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
-                <span>Area Outdoor</span>
-              </div>
+            const capacityValue = sd?.capacity_tier
+              ? [
+                  formatEnumLabel(CAPACITY_LABELS, sd.capacity_tier),
+                  sd.zone_notes || '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              : sd?.zone_notes || null;
 
-              <div
-                className={`flex items-center gap-2 rounded-xl border p-3 ${
-                  amenities?.has_prayer_room
-                    ? 'border-canvas-border bg-white text-roast-900 font-medium'
-                    : 'border-canvas-border/50 bg-canvas-surface text-roast-400'
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
-                <span>Mushola Tersedia</span>
-              </div>
+            const plugValue =
+              sd?.plug_details && sd.plug_details.length > 0
+                ? sd.plug_details.join(', ')
+                : null;
 
-              {amenities?.smoking_area && (
-                <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                  <Cigarette className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
-                  <span>{formatEnumLabel(SMOKING_AREA_LABELS, amenities.smoking_area)}</span>
-                </div>
-              )}
+            const smokingValue =
+              sd?.smoking_areas && sd.smoking_areas.length > 0
+                ? sd.smoking_areas.join(', ')
+                : amenities?.smoking_area
+                ? formatEnumLabel(SMOKING_AREA_LABELS, amenities.smoking_area)
+                : null;
 
-              {amenities?.parking_info && (
-                <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                  <Car className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
-                  <span>{formatEnumLabel(PARKING_INFO_LABELS, amenities.parking_info)}</span>
-                </div>
-              )}
+            const hasDetailedParking = Boolean(
+              sd?.parking?.motor || sd?.parking?.car
+            );
+            const hasParking =
+              hasDetailedParking || Boolean(amenities?.parking_info);
 
-              {amenities?.seating_type && (
-                <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                  <Armchair className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
-                  <span>Duduk: {formatEnumLabel(SEATING_TYPE_LABELS, amenities.seating_type)}</span>
-                </div>
-              )}
+            const hasSpaceDetails = Boolean(
+              seatingValue || capacityValue || plugValue || smokingValue
+            );
 
-              {amenities?.price_tier && (
-                <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                  <Coffee className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
-                  <span>{formatEnumLabel(PRICE_TIER_LABELS, amenities.price_tier)}</span>
-                </div>
-              )}
+            return (
+              <div className="space-y-4">
+                <h3 className="text-xs font-mono font-semibold text-roast-400 uppercase tracking-wider">
+                  Fasilitas Pendukung
+                </h3>
 
-              {amenities?.has_live_music && (
-                <div className="flex items-center gap-2 rounded-xl border border-crema-200 bg-crema-50 p-3 text-crema-800 font-medium sm:col-span-3">
-                  <Music className="h-3.5 w-3.5 shrink-0 text-crema-600" strokeWidth={1.75} />
-                  <span>
-                    Live music
-                    {amenities.live_music_schedule ? ` · ${amenities.live_music_schedule}` : ''}
+                {/* 1. Amenity Check Chips */}
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 ${
+                      amenities?.air_conditioned
+                        ? 'border-canvas-border bg-white text-roast-900 font-medium'
+                        : 'border-dashed border-canvas-border/70 bg-canvas-surface text-roast-400 line-through'
+                    }`}
+                  >
+                    <Wind className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                    <span>AC</span>
                   </span>
+
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 ${
+                      amenities?.has_outdoor
+                        ? 'border-canvas-border bg-white text-roast-900 font-medium'
+                        : 'border-dashed border-canvas-border/70 bg-canvas-surface text-roast-400 line-through'
+                    }`}
+                  >
+                    <Trees className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                    <span>Outdoor</span>
+                  </span>
+
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 ${
+                      amenities?.has_prayer_room
+                        ? 'border-canvas-border bg-white text-roast-900 font-medium'
+                        : 'border-dashed border-canvas-border/70 bg-canvas-surface text-roast-400 line-through'
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                    <span>Mushola</span>
+                  </span>
+
+                  {sd?.has_toilet_clean && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-canvas-border bg-white px-3 py-1.5 font-medium text-roast-900">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" strokeWidth={1.75} />
+                      <span>Toilet Bersih</span>
+                    </span>
+                  )}
+
+                  {amenities?.has_live_music && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-crema-200 bg-crema-50 px-3 py-1.5 font-medium text-crema-800">
+                      <Music className="h-3.5 w-3.5 shrink-0 text-crema-600" strokeWidth={1.75} />
+                      <span>
+                        Live Music
+                        {amenities.live_music_schedule
+                          ? ` · ${amenities.live_music_schedule}`
+                          : ''}
+                      </span>
+                    </span>
+                  )}
                 </div>
-              )}
-              {amenities?.specs_detail && (
-                <>
-                  {amenities.specs_detail.price?.drink && (
-                    <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                      <Coffee className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
-                      <span>Minuman: {formatPriceRange(amenities.specs_detail.price.drink)}</span>
-                    </div>
-                  )}
-                  {amenities.specs_detail.price?.food && (
-                    <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                      <Coffee className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
-                      <span>Makanan: {formatPriceRange(amenities.specs_detail.price.food)}</span>
-                    </div>
-                  )}
-                  {amenities.specs_detail.price?.pastry && (
-                    <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                      <Coffee className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
-                      <span>Pastry: {formatPriceRange(amenities.specs_detail.price.pastry)}</span>
-                    </div>
-                  )}
-                  {amenities.specs_detail.capacity_tier && (
-                    <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                      <Ruler className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
-                      <span>
-                        {formatEnumLabel(CAPACITY_LABELS, amenities.specs_detail.capacity_tier)}
-                        {amenities.specs_detail.zone_notes ? ` · ${amenities.specs_detail.zone_notes}` : ''}
-                      </span>
-                    </div>
-                  )}
-                  {(amenities.specs_detail.parking?.motor || amenities.specs_detail.parking?.car) && (
-                    <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium sm:col-span-2">
-                      <Car className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
-                      <span>
-                        {[
-                          amenities.specs_detail.parking?.motor
-                            ? `Motor: ${formatEnumLabel(PARK_LEVEL_LABELS, amenities.specs_detail.parking.motor)}`
-                            : '',
-                          amenities.specs_detail.parking?.car
-                            ? `Mobil: ${formatEnumLabel(PARK_LEVEL_LABELS, amenities.specs_detail.parking.car)}`
-                            : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                    </div>
-                  )}
-                  {amenities.specs_detail.seating_zones && amenities.specs_detail.seating_zones.length > 0 && (
-                    <div className="rounded-xl border border-canvas-border bg-white p-3 text-roast-900 sm:col-span-3">
-                      <span className="font-semibold text-roast-500 mr-1.5">Area duduk:</span>
-                      <span>{amenities.specs_detail.seating_zones.join(', ')}</span>
-                    </div>
-                  )}
-                  {amenities.specs_detail.plug_details && amenities.specs_detail.plug_details.length > 0 && (
-                    <div className="rounded-xl border border-canvas-border bg-white p-3 text-roast-900 sm:col-span-3">
-                      <span className="font-semibold text-roast-500 mr-1.5">Colokan:</span>
-                      <span>{amenities.specs_detail.plug_details.join(', ')}</span>
-                    </div>
-                  )}
-                  {amenities.specs_detail.smoking_areas && amenities.specs_detail.smoking_areas.length > 0 && (
-                    <div className="rounded-xl border border-canvas-border bg-white p-3 text-roast-900 sm:col-span-3">
-                      <span className="font-semibold text-roast-500 mr-1.5">Merokok / Vape:</span>
-                      <span>{amenities.specs_detail.smoking_areas.join(', ')}</span>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-          )}
+
+                {/* 2. Kisaran Harga (no duplicate tier + item ranges) */}
+                {hasPrice && (
+                  <div className="rounded-2xl border border-canvas-border bg-white p-3.5 space-y-2.5">
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-roast-400">
+                      Kisaran Harga
+                    </p>
+                    {hasDetailedPrice ? (
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs">
+                        {sd?.price?.drink && (
+                          <div className="flex items-center gap-2.5 rounded-xl bg-canvas-surface px-3 py-2.5">
+                            <Coffee className="h-4 w-4 shrink-0 text-crema-600" strokeWidth={1.75} />
+                            <div className="min-w-0">
+                              <span className="block text-[10px] text-roast-500">Minuman</span>
+                              <span className="font-mono font-bold text-roast-900">
+                                {formatPriceRange(sd.price.drink)}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                        {sd?.price?.food && (
+                          <div className="flex items-center gap-2.5 rounded-xl bg-canvas-surface px-3 py-2.5">
+                            <Utensils className="h-4 w-4 shrink-0 text-crema-600" strokeWidth={1.75} />
+                            <div className="min-w-0">
+                              <span className="block text-[10px] text-roast-500">Makanan</span>
+                              <span className="font-mono font-bold text-roast-900">
+                                {formatPriceRange(sd.price.food)}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                        {sd?.price?.pastry && (
+                          <div className="flex items-center gap-2.5 rounded-xl bg-canvas-surface px-3 py-2.5">
+                            <Croissant className="h-4 w-4 shrink-0 text-crema-600" strokeWidth={1.75} />
+                            <div className="min-w-0">
+                              <span className="block text-[10px] text-roast-500">Pastry</span>
+                              <span className="font-mono font-bold text-roast-900">
+                                {formatPriceRange(sd.price.pastry)}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-xs font-medium text-roast-900">
+                        <Coffee className="h-4 w-4 shrink-0 text-crema-600" strokeWidth={1.75} />
+                        <span>{formatEnumLabel(PRICE_TIER_LABELS, amenities?.price_tier)}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 3. Ruang, Colokan & Aturan (single source per attribute) */}
+                {hasSpaceDetails && (
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-xs">
+                    {seatingValue && (
+                      <div className="flex items-start gap-2.5 rounded-xl border border-canvas-border bg-white p-3">
+                        <Armchair className="mt-0.5 h-4 w-4 shrink-0 text-roast-500" strokeWidth={1.75} />
+                        <div className="min-w-0 space-y-0.5">
+                          <span className="block font-mono text-[10px] uppercase tracking-wide text-roast-400">
+                            Area Duduk
+                          </span>
+                          <span className="block font-medium leading-snug text-roast-900">
+                            {seatingValue}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {capacityValue && (
+                      <div className="flex items-start gap-2.5 rounded-xl border border-canvas-border bg-white p-3">
+                        <Ruler className="mt-0.5 h-4 w-4 shrink-0 text-roast-500" strokeWidth={1.75} />
+                        <div className="min-w-0 space-y-0.5">
+                          <span className="block font-mono text-[10px] uppercase tracking-wide text-roast-400">
+                            Kapasitas
+                          </span>
+                          <span className="block font-medium leading-snug text-roast-900">
+                            {capacityValue}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {plugValue && (
+                      <div className="flex items-start gap-2.5 rounded-xl border border-canvas-border bg-white p-3">
+                        <Plug className="mt-0.5 h-4 w-4 shrink-0 text-roast-500" strokeWidth={1.75} />
+                        <div className="min-w-0 space-y-0.5">
+                          <span className="block font-mono text-[10px] uppercase tracking-wide text-roast-400">
+                            Detail Colokan
+                          </span>
+                          <span className="block font-medium leading-snug text-roast-900">
+                            {plugValue}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {smokingValue && (
+                      <div className="flex items-start gap-2.5 rounded-xl border border-canvas-border bg-white p-3">
+                        <Cigarette className="mt-0.5 h-4 w-4 shrink-0 text-roast-500" strokeWidth={1.75} />
+                        <div className="min-w-0 space-y-0.5">
+                          <span className="block font-mono text-[10px] uppercase tracking-wide text-roast-400">
+                            Merokok / Vape
+                          </span>
+                          <span className="block font-medium leading-snug text-roast-900">
+                            {smokingValue}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 4. Parkiran (motor & mobil dipisah rapi tanpa duplikat) */}
+                {hasParking && (
+                  <div className="rounded-2xl border border-canvas-border bg-white p-3.5 space-y-2">
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-roast-400">
+                      Parkiran
+                    </p>
+                    {hasDetailedParking ? (
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        {sd?.parking?.motor && (
+                          <div className="flex items-center gap-2 rounded-xl bg-canvas-surface px-3 py-2">
+                            <Bike className="h-4 w-4 shrink-0 text-roast-500" strokeWidth={1.75} />
+                            <div>
+                              <span className="block text-[10px] text-roast-500">Motor</span>
+                              <span className="font-semibold text-roast-900">
+                                {formatEnumLabel(PARK_LEVEL_LABELS, sd.parking.motor)}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                        {sd?.parking?.car && (
+                          <div className="flex items-center gap-2 rounded-xl bg-canvas-surface px-3 py-2">
+                            <Car className="h-4 w-4 shrink-0 text-roast-500" strokeWidth={1.75} />
+                            <div>
+                              <span className="block text-[10px] text-roast-500">Mobil</span>
+                              <span className="font-semibold text-roast-900">
+                                {formatEnumLabel(PARK_LEVEL_LABELS, sd.parking.car)}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-xs font-medium text-roast-900">
+                        <Car className="h-4 w-4 shrink-0 text-roast-500" strokeWidth={1.75} />
+                        <span>{formatEnumLabel(PARKING_INFO_LABELS, amenities?.parking_info)}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           <div className="border-t border-canvas-border pt-5">
             <div className="flex items-center justify-between mb-3.5">
