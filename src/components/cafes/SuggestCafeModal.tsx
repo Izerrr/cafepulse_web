@@ -87,7 +87,7 @@ export default function SuggestCafeModal({ isOpen, onClose }: SuggestCafeModalPr
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!detectedUrl) {
-      setErrorMsg('Tempel tautan resmi Google Maps (maps.app.goo.gl atau google.com/maps).');
+      setErrorMsg('Yuk tempel link Google Maps-nya dulu (maps.app.goo.gl atau google.com/maps).');
       return;
     }
 
@@ -109,7 +109,7 @@ export default function SuggestCafeModal({ isOpen, onClose }: SuggestCafeModalPr
         website,
       });
       setSubmittedSuccess(
-        res.message || 'Saran sudah diterima dan masuk antrean kurasi admin.'
+        res.message || 'Terima kasih! Saranmu sudah masuk dan bakal segera dicek tim CafePulse.'
       );
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal mengirim saran.');

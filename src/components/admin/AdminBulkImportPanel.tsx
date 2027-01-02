@@ -240,7 +240,7 @@ export default function AdminBulkImportPanel({
             <span>Import Bulk CSV / XLSX (Katalog &amp; Google Form)</span>
           </h2>
           <p className="text-[11px] text-roast-500 mt-0.5">
-            Unggah export spreadsheet atau respons Google Form. Data dicek dulu lewat dry-run sebelum masuk database.
+            Unggah file spreadsheet atau hasil Google Form. Data bakal dicek dulu lewat pratinjau sebelum benar-benar masuk.
           </p>
         </div>
 
@@ -408,7 +408,7 @@ export default function AdminBulkImportPanel({
                             {String(r.data.name || '-')}
                           </span>
                           <span className="block text-[11px] font-mono text-roast-500">
-                            {String(r.data.cluster || '')} · {r.data.has_wifi === false ? 'Tanpa Wi-Fi' : `${r.data.wifi_speed_mbps ?? 0} Mbps`}
+                            {String(r.data.cluster || '')} · {r.data.has_wfc_specs ? (r.data.has_wifi === false ? 'Tanpa Wi-Fi' : `${r.data.wifi_speed_mbps ?? '—'} Mbps`) : 'Belum disafari'}
                           </span>
                         </div>
                       ) : (
@@ -442,7 +442,7 @@ export default function AdminBulkImportPanel({
                   className="rounded-lg border border-canvas-border bg-white px-2.5 py-1 text-xs"
                 >
                   <option value="pending">Draft (Pending — aman dicek dulu)</option>
-                  <option value="audited">Langsung Tayang (Audited)</option>
+                  <option value="audited">Langsung Tayang</option>
                 </select>
               </label>
             ) : (

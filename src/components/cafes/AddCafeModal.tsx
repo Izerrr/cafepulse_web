@@ -204,7 +204,7 @@ function AddCafeModalContent({
           <div className="flex items-center gap-2">
             <h1 id="add-cafe-title" className="text-sm font-bold text-roast-900">
               {initialCandidate
-                ? `Audit & Tambah ke Database: ${initialCandidate.name}`
+                ? `Catat & Tambahkan: ${initialCandidate.name}`
                 : 'Tambah & Sinkronkan Kafe Baru'}
             </h1>
             <span className="text-xs font-mono text-roast-400">/ Surakarta</span>

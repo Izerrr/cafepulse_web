@@ -1,16 +1,18 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { X, Save, LocateFixed, ArrowRight } from 'lucide-react';
+import { X, Save, LocateFixed, ArrowRight, AlertTriangle } from 'lucide-react';
 import { Cafe } from '@/types/cafe';
 import { adminApi } from '@/lib/adminApi';
 import MiniPinMap from '@/components/admin/MiniPinMap';
+import { DEFAULT_SOLO_LAT, DEFAULT_SOLO_LNG } from '@/components/admin/adminHelpers';
 
 interface AdminEditDrawerProps {
   cafe: Cafe | null;
   onClose: () => void;
   onSaved: (message: string, moveNext?: boolean) => void;
   hasNext?: boolean;
+  variant?: 'drawer' | 'inline';
 }
 
 const SAFARI_NAME_KEY = 'cafepulse_safari_member_name';
@@ -20,12 +22,15 @@ function AdminEditDrawerContent({
   onClose,
   onSaved,
   hasNext = false,
+  variant = 'drawer',
 }: {
   cafe: Cafe;
   onClose: () => void;
   onSaved: (message: string, moveNext?: boolean) => void;
   hasNext?: boolean;
+  variant?: 'drawer' | 'inline';
 }) {
+  const isInline = variant === 'inline';
   const [saving, setSaving] = useState(false);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [recordedBy, setRecordedBy] = useState(() => {
@@ -47,11 +52,11 @@ function AdminEditDrawerContent({
     district: cafe.district || '',
     latitude: String(cafe.latitude ?? ''),
     longitude: String(cafe.longitude ?? ''),
-    opening_hours: cafe.opening_hours || '08:00 - 22:00',
+    opening_hours: cafe.opening_hours || '',
     cluster: (cafe.cluster || 'SPECIALTY_COFFEE') as string,
     crowd_density: (cafe.crowd_density as string) || 'MODERATE',
     moderation_status: (cafe.moderation_status || (cafe.is_active ? 'audited' : 'pending')) as string,
-    has_wifi: am?.has_wifi !== false,
+    has_wifi: am ? am.has_wifi !== false : true,
     wifi_speed_mbps: am?.wifi_speed_mbps ?? 0,
     wifi_stability: (am?.wifi_stability as string) || 'FAIR',
     wifi_policy: (am?.wifi_policy || '') as string,
@@ -69,6 +74,7 @@ function AdminEditDrawerContent({
   });
 
   useEffect(() => {
+    if (isInline) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
@@ -79,16 +85,33 @@ function AdminEditDrawerContent({
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
     };
-  }, [onClose]);
+  }, [onClose, isInline]);
 
-  const handleSave = async (moveNext = false) => {
+  const parsedLatNum = Number(form.latitude);
+  const parsedLngNum = Number(form.longitude);
+  const isDefaultPin =
+    !Number.isFinite(parsedLatNum) ||
+    !Number.isFinite(parsedLngNum) ||
+    (Math.abs(parsedLatNum - DEFAULT_SOLO_LAT) < 0.0005 &&
+      Math.abs(parsedLngNum - DEFAULT_SOLO_LNG) < 0.0005);
+  const isWifiUnmeasured = form.has_wifi && (!Number(form.wifi_speed_mbps) || Number(form.wifi_speed_mbps) <= 0);
+  const [confirmUnsafePublish, setConfirmUnsafePublish] = useState(false);
+
+  const handleSave = async (moveNext = false, overrideStatus?: 'audited' | 'pending' | 'rejected') => {
+    const targetStatus = overrideStatus || form.moderation_status;
+    if (targetStatus === 'audited' && (isDefaultPin || isWifiUnmeasured) && !confirmUnsafePublish) {
+      setConfirmUnsafePublish(true);
+      setTimeout(() => setConfirmUnsafePublish(false), 5000);
+      return;
+    }
+    setConfirmUnsafePublish(false);
     setSaving(true);
     setErrorMsg(null);
     try {
       const parsedLat = Number(form.latitude);
       const parsedLng = Number(form.longitude);
       if (!form.latitude.trim() || !form.longitude.trim() || !Number.isFinite(parsedLat) || !Number.isFinite(parsedLng)) {
-        setErrorMsg('Latitude dan Longitude harus angka valid.');
+        setErrorMsg('Latitude dan Longitude harus berupa angka yang valid.');
         setSaving(false);
         return;
       }
@@ -109,8 +132,8 @@ function AdminEditDrawerContent({
         opening_hours: form.opening_hours.trim(),
         cluster: form.cluster,
         crowd_density: form.crowd_density,
-        moderation_status: form.moderation_status,
-        is_active: form.moderation_status === 'audited',
+        moderation_status: targetStatus,
+        is_active: targetStatus === 'audited',
         recorded_by: cleanRecorder || undefined,
         amenities: {
           has_wifi: form.has_wifi,
@@ -130,8 +153,13 @@ function AdminEditDrawerContent({
           has_prayer_room: form.has_prayer_room,
         },
       });
-      onSaved(`'${form.name}' berhasil diperbarui.`, moveNext);
-      if (!moveNext) onClose();
+      onSaved(
+        targetStatus === 'audited'
+          ? `"${form.name}" disimpan & tayang di peta publik.`
+          : `"${form.name}" berhasil disimpan.`,
+        moveNext
+      );
+      if (!moveNext && !isInline) onClose();
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan perubahan.');
     } finally {
@@ -168,31 +196,60 @@ function AdminEditDrawerContent({
     );
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="fixed inset-0 bg-roast-950/50 backdrop-blur-sm" onClick={onClose} />
-
+  const panelBody = (
       <div
-        role="dialog"
-        aria-modal="true"
-        className="relative z-10 flex h-full w-full max-w-lg flex-col bg-white shadow-2xl"
+        role={isInline ? undefined : 'dialog'}
+        aria-modal={isInline ? undefined : 'true'}
+        className={
+          isInline
+            ? 'flex flex-col rounded-2xl border border-canvas-border bg-white shadow-xs overflow-hidden sticky top-20'
+            : 'relative z-10 flex h-full w-full max-w-lg flex-col bg-white shadow-2xl'
+        }
       >
         <div className="flex items-center justify-between border-b border-canvas-border bg-canvas-surface px-5 py-4">
-          <div>
-            <h2 className="text-sm font-bold text-roast-900">Edit Lengkap Kafe</h2>
-            <p className="text-[11px] font-mono text-roast-500">ID #{cafe.id}</p>
+          <div className="min-w-0">
+            <h2 className="text-sm font-bold text-roast-900 truncate">
+              {isInline ? cafe.name : 'Edit Detail Kafe'}
+            </h2>
+            <p className="text-[11px] font-mono text-roast-500">
+              ID #{cafe.id}
+              {cafe.district ? ` · ${cafe.district}` : ''}
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup drawer edit"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-canvas-border bg-white text-roast-500 hover:text-roast-900"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          {!isInline && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup panel edit"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-canvas-border bg-white text-roast-500 hover:text-roast-900"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4 text-xs pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          {(isDefaultPin || isWifiUnmeasured) && (
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900">
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+              <div className="space-y-0.5">
+                <p className="font-semibold">
+                  {confirmUnsafePublish
+                    ? 'Data belum lengkap — klik Tayangkan sekali lagi jika memang yakin.'
+                    : 'Catatan sebelum ditayangkan:'}
+                </p>
+                <p className="text-amber-800">
+                  {[
+                    isDefaultPin ? 'Pin masih di titik tengah Solo (belum dikunci)' : '',
+                    isWifiUnmeasured ? 'Kecepatan Wi-Fi belum diukur' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              </div>
+            </div>
+          )}
+
           {errorMsg && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-rose-800">
               {errorMsg}
@@ -365,9 +422,9 @@ function AdminEditDrawerContent({
                 onChange={(e) => setForm({ ...form, moderation_status: e.target.value })}
                 className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2"
               >
-                <option value="audited">Audited (Tayang)</option>
-                <option value="pending">Pending (Antrean)</option>
-                <option value="rejected">Rejected (Arsip)</option>
+                <option value="audited">Tayang (Live)</option>
+                <option value="pending">Antrean Safari</option>
+                <option value="rejected">Arsip / Ditolak</option>
               </select>
             </label>
 
@@ -491,7 +548,7 @@ function AdminEditDrawerContent({
                 onChange={(e) => setForm({ ...form, smoking_area: e.target.value })}
                 className="rounded-lg border border-canvas-border bg-white px-3 py-1.5"
               >
-                <option value="">Area merokok: -</option>
+                <option value="">Area merokok: Belum dicek</option>
                 <option value="NONE">Bebas asap</option>
                 <option value="OUTDOOR">Outdoor saja</option>
                 <option value="INDOOR_SEPARATED">Indoor terpisah</option>
@@ -502,7 +559,7 @@ function AdminEditDrawerContent({
                 onChange={(e) => setForm({ ...form, parking_info: e.target.value })}
                 className="rounded-lg border border-canvas-border bg-white px-3 py-1.5"
               >
-                <option value="">Parkir: -</option>
+                <option value="">Parkir: Belum dicek</option>
                 <option value="MOTOR_ONLY">Motor saja</option>
                 <option value="CAR_LIMITED">Mobil terbatas</option>
                 <option value="CAR_SPACIOUS">Mobil luas</option>
@@ -571,41 +628,69 @@ function AdminEditDrawerContent({
             />
           </label>
 
-          <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-canvas-border bg-white pt-3 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-full border border-canvas-border px-4 py-2 font-semibold text-roast-700"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-full bg-roast-900 px-4 py-2 font-semibold text-white hover:bg-crema-500 disabled:opacity-60"
-            >
-              <Save className="h-3.5 w-3.5" />
-              <span>{saving ? 'Menyimpan...' : 'Simpan'}</span>
-            </button>
-            {hasNext && (
+          <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-canvas-border bg-white pt-3 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+            <div className="flex items-center gap-2">
+              {!isInline && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-full border border-canvas-border px-4 py-2 font-semibold text-roast-700"
+                >
+                  Batal
+                </button>
+              )}
               <button
-                type="button"
+                type="submit"
                 disabled={saving}
-                onClick={() => void handleSave(true)}
-                className="inline-flex items-center gap-1 rounded-full bg-crema-500 px-4 py-2 font-semibold text-white hover:bg-crema-600 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-full border border-canvas-border bg-canvas-surface px-4 py-2 font-semibold text-roast-900 hover:border-crema-500 disabled:opacity-60"
               >
-                <span>Simpan &amp; Lanjut</span>
-                <ArrowRight className="h-3.5 w-3.5" />
+                <Save className="h-3.5 w-3.5" />
+                <span>{saving ? 'Menyimpan...' : isInline ? 'Simpan Draft' : 'Simpan'}</span>
               </button>
-            )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {isInline && form.moderation_status !== 'audited' && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSave(hasNext, 'audited')}
+                  className="inline-flex items-center gap-1 rounded-full bg-crema-500 px-4 py-2 font-semibold text-white hover:bg-crema-600 disabled:opacity-60"
+                >
+                  <span>
+                    {confirmUnsafePublish ? 'Tetap Tayangkan' : hasNext ? 'Simpan & Tayangkan' : 'Tayangkan'}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {!isInline && hasNext && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSave(true)}
+                  className="inline-flex items-center gap-1 rounded-full bg-crema-500 px-4 py-2 font-semibold text-white hover:bg-crema-600 disabled:opacity-60"
+                >
+                  <span>Simpan &amp; Lanjut</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           </div>
         </form>
       </div>
+  );
+
+  if (isInline) return panelBody;
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div className="fixed inset-0 bg-roast-950/50 backdrop-blur-sm" onClick={onClose} />
+      {panelBody}
     </div>
   );
 }
 
-export default function AdminEditDrawer({ cafe, onClose, onSaved, hasNext }: AdminEditDrawerProps) {
+export default function AdminEditDrawer({ cafe, onClose, onSaved, hasNext, variant = 'drawer' }: AdminEditDrawerProps) {
   if (!cafe) return null;
   return (
     <AdminEditDrawerContent
@@ -614,6 +699,7 @@ export default function AdminEditDrawer({ cafe, onClose, onSaved, hasNext }: Adm
       onClose={onClose}
       onSaved={onSaved}
       hasNext={hasNext}
+      variant={variant}
     />
   );
 }

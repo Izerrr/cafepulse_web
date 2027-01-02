@@ -316,7 +316,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
   const handleTriggerQuickSync = useCallback(
     (candidate: MapsPlaceCandidate) => {
       if (!isCurator && onRequestCuratorAccess) {
-        onRequestCuratorAccess(`Akses admin diperlukan untuk melakukan Quick Sync "${candidate.name}" ke database.`);
+        onRequestCuratorAccess(`Masuk sebagai admin dulu ya untuk menyimpan "${candidate.name}".`);
         return;
       }
       syncSingleMutation.mutate(candidate);
@@ -483,10 +483,10 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
             Titik terdeteksi dari peta Solo. Audit spesifikasi WFC terlebih dahulu sebelum menyimpan ke database:
           </div>
           <button class="btn-audit-drop" style="width: 100%; background: #C86237; color: #FFFDF9; border: none; padding: 8px 12px; border-radius: 99px; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; margin-bottom: 5px;">
-            🛡️ Audit &amp; Tambah ke Database
+            🛡️ Cek &amp; Tambah Tempat
           </button>
           <button class="btn-sync-drop" style="width: 100%; background: #1E1714; color: #FFFDF9; border: none; padding: 6px 12px; border-radius: 99px; font-size: 10px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px;">
-            ⚡ Quick Sync (Default)
+            ⚡ Simpan Cepat (Draft)
           </button>
         </div>
       `;
@@ -934,10 +934,10 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
             Terdeteksi di peta Solo. Audit spesifikasi WFC atau sinkronkan ke database:
           </div>
           <button type="button" class="btn-audit-cand" style="width: 100%; background: #C86237; color: #FFFDF9; border: none; padding: 7px 12px; border-radius: 99px; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; margin-bottom: 5px;">
-            🛡️ Audit &amp; Tambah ke Database
+            🛡️ Cek &amp; Tambah Tempat
           </button>
           <button type="button" class="btn-sync-cand" style="width: 100%; background: #1E1714; color: #FFFDF9; border: none; padding: 6px 12px; border-radius: 99px; font-size: 10px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; margin-bottom: 6px;">
-            ⚡ Quick Sync (Default)
+            ⚡ Simpan Cepat (Draft)
           </button>
           <a href="${gmapsPlaceUrl}" target="_blank" rel="noopener noreferrer" style="display: flex; align-items: center; justify-content: center; gap: 4px; padding: 5px; border-radius: 99px; border: 1px solid rgba(45,30,20,0.12); color: #251D18; font-size: 10px; font-weight: 700; text-decoration: none; background: #F5EFEB;">
             <span>🗺️ Buka di Google Maps</span>
@@ -1391,7 +1391,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                   </p>
                 )}
                 <p className="leading-relaxed pt-1">
-                  Tempat ini belum ada di database CafePulse. Klik <strong>Audit &amp; Tambah ke Database</strong> untuk melengkapi spesifikasi Wi-Fi, colokan, AC, dan mushola!
+                  Tempat ini belum tercatat di CafePulse. Klik <strong>Cek &amp; Tambah Tempat</strong> untuk melengkapi info Wi-Fi, colokan, AC, dan mushola ya.
                 </p>
               </div>
 
@@ -1402,7 +1402,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                   className="w-full py-3 px-4 rounded-full bg-crema-500 hover:bg-crema-600 text-canvas-surface font-mono text-xs font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-2 shadow-md"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  <span>Audit &amp; Tambah ke Database</span>
+                  <span>Cek &amp; Tambah Tempat</span>
                 </button>
 
                 <button
@@ -1419,7 +1419,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                   ) : (
                     <>
                       <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Quick Sync (Spesifikasi Default)</span>
+                      <span>Simpan Cepat (Draft)</span>
                     </>
                   )}
                 </button>

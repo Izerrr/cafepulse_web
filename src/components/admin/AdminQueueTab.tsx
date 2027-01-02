@@ -13,9 +13,11 @@ import { AdminAuditQueue, adminApi } from '@/lib/adminApi';
 import { MapsPlaceCandidate } from '@/types/cafe';
 import MiniPinMap from '@/components/admin/MiniPinMap';
 import AdminBulkImportPanel from '@/components/admin/AdminBulkImportPanel';
+import { AdminReview } from '@/components/admin/AdminDirectoryTab';
 
 interface AdminQueueTabProps {
   queue: AdminAuditQueue;
+  reviews?: AdminReview[];
   onRefresh: (scope?: 'all' | 'queue' | 'directory' | 'reviews') => Promise<void>;
   flash: (msg: string) => void;
   setDataError: (msg: string | null) => void;
@@ -114,10 +116,12 @@ const PRESETS: Array<{
 
 export default function AdminQueueTab({
   queue,
+  reviews = [],
   onRefresh,
   flash,
   setDataError,
 }: AdminQueueTabProps) {
+  const [confirmDeleteReviewId, setConfirmDeleteReviewId] = useState<number | null>(null);
   const [inputMode, setInputMode] = useState<'single' | 'import'>('single');
   const [gmapsInput, setGmapsInput] = useState('');
   const [batchText, setBatchText] = useState('');
@@ -165,7 +169,7 @@ export default function AdminQueueTab({
           : DEFAULT_AUDIT_FORM.longitude,
         opening_hours: res.candidate.opening_hours || DEFAULT_AUDIT_FORM.opening_hours,
       });
-      flash('Tautan Google Maps berhasil diurai lewat backend Flask.');
+      flash('Link Google Maps berhasil dibaca. Cek detailnya di bawah ya.');
     } catch (err: unknown) {
       setDataError(err instanceof Error ? err.message : 'Gagal mengurai tautan.');
     } finally {
@@ -292,7 +296,7 @@ export default function AdminQueueTab({
       <section className="rounded-2xl border border-canvas-border bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-roast-900">
-            Cek &amp; Urai Tautan Google Maps (Satu Pintu Flask)
+            Tambah Kafe lewat Link Google Maps
           </h2>
           <button
             type="button"
@@ -824,48 +828,63 @@ export default function AdminQueueTab({
 
       <section className="rounded-2xl border border-canvas-border bg-white p-5 space-y-3">
         <h2 className="text-sm font-bold text-roast-900">
-          Kafe Pending / Rejected ({queue.cafes.length})
+          Moderasi Ulasan Pengunjung ({reviews.length})
         </h2>
-        {queue.cafes.length === 0 ? (
-          <p className="text-xs text-roast-500">Semua kafe sudah diaudit.</p>
+        {reviews.length === 0 ? (
+          <p className="text-xs text-roast-500">
+            Belum ada ulasan baru yang masuk. Ulasan dari pengunjung akan muncul di sini supaya mudah dicek.
+          </p>
         ) : (
           <div className="space-y-2.5">
-            {queue.cafes.map((c) => (
+            {reviews.map((r) => (
               <div
-                key={c.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-canvas-border bg-canvas-surface p-3.5 text-xs"
+                key={r.id}
+                className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 rounded-xl border border-canvas-border bg-canvas-surface p-3.5 text-xs"
               >
-                <div>
-                  <p className="font-bold text-roast-900">{c.name}</p>
-                  <p className="text-roast-600">{c.address}</p>
-                  <p className="text-[11px] font-mono text-roast-400">
-                    Status: {c.moderation_status} · Kelengkapan: {c.completeness_pct ?? 0}%
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-roast-900">
+                      {r.cafe_name || `Kafe #${r.cafe_id}`}
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold text-amber-700">
+                      ★ {r.rating}/5
+                    </span>
+                    {typeof r.verified_wifi_speed === 'number' && r.verified_wifi_speed > 0 && (
+                      <span className="rounded-full bg-white border border-canvas-border px-2 py-0.5 font-mono text-[10px] text-roast-700">
+                        {r.verified_wifi_speed} Mbps
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-roast-700 leading-relaxed">{r.comment}</p>
+                  <p className="text-[11px] text-roast-400">
+                    Oleh {r.reviewer_name || 'Pengunjung'}
                   </p>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await adminApi.moderateCafe(c.id, 'audited');
-                      flash(`'${c.name}' disetujui dan tayang publik.`);
-                      await onRefresh('all');
-                    }}
-                    className="rounded-full bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                  >
-                    Setujui
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await adminApi.moderateCafe(c.id, 'rejected');
-                      flash(`'${c.name}' ditolak.`);
-                      await onRefresh('all');
-                    }}
-                    className="rounded-full border border-rose-300 px-3 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
-                  >
-                    Tolak
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (confirmDeleteReviewId !== r.id) {
+                      setConfirmDeleteReviewId(r.id);
+                      setTimeout(
+                        () => setConfirmDeleteReviewId((curr) => (curr === r.id ? null : curr)),
+                        3500
+                      );
+                      return;
+                    }
+                    await adminApi.deleteReview(r.id);
+                    setConfirmDeleteReviewId(null);
+                    flash('Ulasan berhasil dihapus.');
+                    await onRefresh('reviews');
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[11px] font-semibold shrink-0 transition-colors ${
+                    confirmDeleteReviewId === r.id
+                      ? 'border-rose-600 bg-rose-600 text-white'
+                      : 'border-rose-200 bg-white text-rose-700 hover:bg-rose-50'
+                  }`}
+                >
+                  <Trash2 className="h-3 w-3" />
+                  <span>{confirmDeleteReviewId === r.id ? 'Yakin hapus?' : 'Hapus'}</span>
+                </button>
               </div>
             ))}
           </div>
