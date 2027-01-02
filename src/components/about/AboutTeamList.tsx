@@ -1,38 +1,15 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight, Coffee, Compass, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import {
   TEAM_DIVISIONS,
-  TeamMember,
-  getInitials,
+  TEAM_DIVISION_MAP,
   isSafeHttpUrl,
 } from '@/lib/team';
-
-function MemberAvatar({ member }: { member: TeamMember }) {
-  const [failed, setFailed] = useState(false);
-  const validUrl = isSafeHttpUrl(member.avatar_url) && !failed;
-
-  if (validUrl) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={member.avatar_url!}
-        alt={member.name}
-        onError={() => setFailed(true)}
-        className="h-11 w-11 rounded-2xl border border-canvas-border object-cover shrink-0 bg-canvas-surface"
-      />
-    );
-  }
-
-  return (
-    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-crema-200 bg-crema-50 font-mono text-xs font-bold text-crema-700">
-      {getInitials(member.name)}
-    </div>
-  );
-}
+import TeamAvatar from '@/components/team/TeamAvatar';
 
 const EMPTY_ROLE_CARDS = [
   {
@@ -117,13 +94,23 @@ export default function AboutTeamList() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {group.members.map((member) => {
               const hasLink = isSafeHttpUrl(member.profile_url);
+              const secondaryInfo =
+                member.secondary_division &&
+                member.secondary_division !== member.division
+                  ? TEAM_DIVISION_MAP[member.secondary_division]
+                  : null;
               return (
                 <div
                   key={member.id}
                   className="flex flex-col justify-between gap-3 rounded-2xl border border-canvas-border bg-white p-5"
                 >
                   <div className="flex items-start gap-3">
-                    <MemberAvatar member={member} />
+                    <TeamAvatar
+                      name={member.name}
+                      division={member.division}
+                      avatarUrl={member.avatar_url}
+                      size="md"
+                    />
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <h4 className="truncate text-sm font-bold text-roast-900">
                         {member.name}
@@ -131,6 +118,11 @@ export default function AboutTeamList() {
                       <p className="text-xs font-medium text-crema-600">
                         {member.role}
                       </p>
+                      {secondaryInfo && (
+                        <span className="mt-1 inline-flex items-center rounded-full border border-canvas-border bg-canvas-surface px-2 py-0.5 font-mono text-[10px] font-medium text-roast-600">
+                          + {secondaryInfo.shortLabel}
+                        </span>
+                      )}
                       {member.bio && (
                         <p className="pt-1.5 text-xs leading-relaxed text-roast-600">
                           {member.bio}

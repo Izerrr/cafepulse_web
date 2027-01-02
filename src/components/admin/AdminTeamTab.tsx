@@ -19,9 +19,8 @@ import {
   TEAM_DIVISION_MAP,
   TeamDivision,
   TeamMember,
-  getInitials,
-  isSafeHttpUrl,
 } from '@/lib/team';
+import TeamAvatar from '@/components/team/TeamAvatar';
 
 interface AdminTeamTabProps {
   members: TeamMember[];
@@ -35,6 +34,7 @@ interface FormState {
   name: string;
   role: string;
   division: TeamDivision;
+  secondary_division: '' | TeamDivision;
   bio: string;
   avatar_url: string;
   profile_url: string;
@@ -47,6 +47,7 @@ const EMPTY_FORM: FormState = {
   name: '',
   role: '',
   division: 'field',
+  secondary_division: '',
   bio: '',
   avatar_url: '',
   profile_url: '',
@@ -54,27 +55,6 @@ const EMPTY_FORM: FormState = {
   is_active: true,
   user_id: '',
 };
-
-function AvatarPreview({ name, url }: { name: string; url: string }) {
-  const [failed, setFailed] = useState(false);
-  const valid = isSafeHttpUrl(url) && !failed;
-  if (valid) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={url}
-        alt={name || 'Avatar'}
-        onError={() => setFailed(true)}
-        className="h-10 w-10 rounded-xl border border-canvas-border object-cover shrink-0 bg-canvas-surface"
-      />
-    );
-  }
-  return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-crema-200 bg-crema-50 font-mono text-xs font-bold text-crema-700">
-      {getInitials(name || 'Tim')}
-    </div>
-  );
-}
 
 export default function AdminTeamTab({
   members,
@@ -95,7 +75,11 @@ export default function AdminTeamTab({
     const list =
       divisionFilter === 'ALL'
         ? members
-        : members.filter((m) => m.division === divisionFilter);
+        : members.filter(
+            (m) =>
+              m.division === divisionFilter ||
+              m.secondary_division === divisionFilter
+          );
     return [...list].sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
   }, [members, divisionFilter]);
 
@@ -119,6 +103,7 @@ export default function AdminTeamTab({
       name: member.name,
       role: member.role,
       division: member.division,
+      secondary_division: member.secondary_division || '',
       bio: member.bio || '',
       avatar_url: member.avatar_url || '',
       profile_url: member.profile_url || '',
@@ -145,6 +130,10 @@ export default function AdminTeamTab({
         name: form.name.trim(),
         role: form.role.trim(),
         division: form.division,
+        secondary_division:
+          form.secondary_division && form.secondary_division !== form.division
+            ? form.secondary_division
+            : null,
         bio: form.bio.trim() || null,
         avatar_url: form.avatar_url.trim() || null,
         profile_url: form.profile_url.trim() || null,
@@ -300,15 +289,44 @@ export default function AdminTeamTab({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-xs font-semibold text-roast-800">Divisi *</label>
+              <label className="block text-xs font-semibold text-roast-800">Divisi Utama *</label>
               <select
                 value={form.division}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, division: e.target.value as TeamDivision }))
-                }
+                onChange={(e) => {
+                  const nextDiv = e.target.value as TeamDivision;
+                  setForm((f) => ({
+                    ...f,
+                    division: nextDiv,
+                    secondary_division:
+                      f.secondary_division === nextDiv ? '' : f.secondary_division,
+                  }));
+                }}
                 className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2 text-xs text-roast-900 focus:border-crema-500 focus:bg-white focus:outline-none"
               >
                 {TEAM_DIVISIONS.map((div) => (
+                  <option key={div.id} value={div.id}>
+                    {div.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-roast-800">
+                Divisi Kedua (opsional)
+              </label>
+              <select
+                value={form.secondary_division}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    secondary_division: e.target.value as '' | TeamDivision,
+                  }))
+                }
+                className="w-full rounded-xl border border-canvas-border bg-canvas-surface px-3 py-2 text-xs text-roast-900 focus:border-crema-500 focus:bg-white focus:outline-none"
+              >
+                <option value="">Tidak ada</option>
+                {TEAM_DIVISIONS.filter((d) => d.id !== form.division).map((div) => (
                   <option key={div.id} value={div.id}>
                     {div.label}
                   </option>
@@ -429,7 +447,9 @@ export default function AdminTeamTab({
           Semua ({members.length})
         </button>
         {TEAM_DIVISIONS.map((div) => {
-          const count = members.filter((m) => m.division === div.id).length;
+          const count = members.filter(
+            (m) => m.division === div.id || m.secondary_division === div.id
+          ).length;
           return (
             <button
               key={div.id}
@@ -464,6 +484,11 @@ export default function AdminTeamTab({
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {filteredMembers.map((member) => {
             const divInfo = TEAM_DIVISION_MAP[member.division];
+            const secInfo =
+              member.secondary_division &&
+              member.secondary_division !== member.division
+                ? TEAM_DIVISION_MAP[member.secondary_division]
+                : null;
             const isBusy = busyId === member.id;
             return (
               <div
@@ -475,7 +500,12 @@ export default function AdminTeamTab({
                 }`}
               >
                 <div className="flex items-start gap-3">
-                  <AvatarPreview name={member.name} url={member.avatar_url || ''} />
+                  <TeamAvatar
+                    name={member.name}
+                    division={member.division}
+                    avatarUrl={member.avatar_url}
+                    size="md"
+                  />
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <h3 className="truncate text-sm font-bold text-roast-900">
@@ -489,7 +519,9 @@ export default function AdminTeamTab({
                     </div>
                     <p className="text-xs font-medium text-crema-600">{member.role}</p>
                     <p className="text-[11px] font-mono text-roast-500">
-                      {divInfo?.label || member.division} &middot; Urutan {member.sort_order}
+                      {divInfo?.label || member.division}
+                      {secInfo ? ` · + ${secInfo.shortLabel}` : ''} &middot; Urutan{' '}
+                      {member.sort_order}
                       {member.user_id ? ` · User #${member.user_id}` : ''}
                     </p>
                     {member.bio && (

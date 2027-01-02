@@ -11,7 +11,8 @@ import {
   Wifi,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { TEAM_DIVISION_MAP, getInitials } from '@/lib/team';
+import { TEAM_DIVISION_MAP } from '@/lib/team';
+import TeamAvatar from '@/components/team/TeamAvatar';
 
 interface AboutSectionProps {
   totalCafes: number;
@@ -128,25 +129,37 @@ export default function AboutSection({
 
               {previewMembers.length > 0 ? (
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
-                  {previewMembers.map((member) => (
-                    <div
-                      key={member.id}
-                      className="flex items-center gap-2.5 rounded-xl border border-canvas-border bg-white px-3 py-2.5"
-                    >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-crema-200 bg-crema-50 font-mono text-[10px] font-bold text-crema-700">
-                        {getInitials(member.name)}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-roast-900">
-                          {member.name}
-                        </p>
-                        <p className="truncate text-[10px] text-roast-500">
-                          {member.role} &middot;{' '}
-                          {TEAM_DIVISION_MAP[member.division]?.shortLabel || member.division}
-                        </p>
+                  {previewMembers.map((member) => {
+                    const primaryLabel =
+                      TEAM_DIVISION_MAP[member.division]?.shortLabel || member.division;
+                    const secondaryLabel =
+                      member.secondary_division &&
+                      member.secondary_division !== member.division
+                        ? TEAM_DIVISION_MAP[member.secondary_division]?.shortLabel
+                        : null;
+                    return (
+                      <div
+                        key={member.id}
+                        className="flex items-center gap-2.5 rounded-xl border border-canvas-border bg-white px-3 py-2.5"
+                      >
+                        <TeamAvatar
+                          name={member.name}
+                          division={member.division}
+                          avatarUrl={member.avatar_url}
+                          size="sm"
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-roast-900">
+                            {member.name}
+                          </p>
+                          <p className="truncate text-[10px] text-roast-500">
+                            {member.role} &middot; {primaryLabel}
+                            {secondaryLabel ? ` · + ${secondaryLabel}` : ''}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="text-xs leading-relaxed text-roast-600">

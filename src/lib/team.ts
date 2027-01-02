@@ -11,6 +11,7 @@ export interface TeamMember {
   name: string;
   role: string;
   division: TeamDivision;
+  secondary_division?: TeamDivision | null;
   bio?: string | null;
   avatar_url?: string | null;
   profile_url?: string | null;
@@ -25,6 +26,7 @@ export interface TeamMemberInput {
   name: string;
   role: string;
   division: TeamDivision;
+  secondary_division?: TeamDivision | null;
   bio?: string | null;
   avatar_url?: string | null;
   profile_url?: string | null;
