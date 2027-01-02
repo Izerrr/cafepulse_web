@@ -281,6 +281,56 @@ body {
   }
 }
 
+/* Mobile live user location pulsing blue dot */
+@keyframes cp-user-pulse {
+  0% {
+    transform: translate(-50%, -50%) scale(0.75);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.4);
+    opacity: 0;
+  }
+}
+
+.cp-user-location {
+  position: relative;
+  width: 16px;
+  height: 16px;
+}
+
+.cp-user-pulse {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: rgba(2, 132, 199, 0.35);
+  animation: cp-user-pulse 2s ease-out infinite;
+  pointer-events: none;
+}
+
+.cp-user-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #0284C7;
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.55);
+  transform: translate(-50%, -50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-user-pulse {
+    animation: none;
+    opacity: 0.25;
+  }
+}
+
 /* Utility: hide native scrollbar on horizontal pill strips */
 .no-scrollbar {
   -ms-overflow-style: none;
