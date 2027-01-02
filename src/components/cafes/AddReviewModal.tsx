@@ -62,7 +62,7 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({ cafe, onClose })
       onClose();
     },
     onError: (err: Error) => {
-      setErrorMsg(err.message || 'Gagal mengirim ulasan. Silakan coba lagi.');
+      setErrorMsg(err.message || 'Maaf, ulasan belum terkirim. Coba lagi sebentar lagi ya.');
     },
   });
 
@@ -72,7 +72,7 @@ export const AddReviewModal: React.FC<AddReviewModalProps> = ({ cafe, onClose })
     e.preventDefault();
     setErrorMsg(null);
     if (!comment.trim()) {
-      setErrorMsg('Tuliskan sedikit kesan atau pengalaman Anda singgah di kafe ini.');
+      setErrorMsg('Ceritakan sedikit kesanmu saat mampir di kafe ini ya.');
       return;
     }
     mutation.mutate();

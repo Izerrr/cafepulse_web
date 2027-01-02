@@ -51,11 +51,85 @@ export const NOISE_LABELS: Record<string, string> = {
 };
 
 export const CLUSTER_LABELS: Record<string, string> = {
-  SPECIALTY_COFFEE: 'Specialty Coffee',
-  WARKOP_WEDANGAN: 'Warkop & Wedangan',
+  COFFEE_SHOP: 'Kafe Umum / Nongkrong',
+  SPECIALTY_COFFEE: 'Specialty / Slow Bar',
+  WARKOP_WEDANGAN: 'Warkop / Wedangan',
   COFFEE_EATERY: 'Coffee & Eatery',
+  BAKERY_DESSERT: 'Bakery / Pastry / Non-Kopi',
   COWORKING_STUDY: 'Coworking / Study',
 };
+
+export const CLUSTER_OPTIONS: Array<{ value: string; label: string; description: string }> = [
+  {
+    value: 'COFFEE_SHOP',
+    label: 'Kafe Umum / Nongkrong',
+    description: 'Kafe harian, kopi susu, tempat nugas santai (mayoritas kafe biasa).',
+  },
+  {
+    value: 'SPECIALTY_COFFEE',
+    label: 'Specialty / Slow Bar',
+    description: 'Punya roastery sendiri, manual brew, atau kurasi single origin yang jelas.',
+  },
+  {
+    value: 'COFFEE_EATERY',
+    label: 'Coffee & Eatery',
+    description: 'Menu makanan berat sama kuatnya dengan kopi (kafe-resto).',
+  },
+  {
+    value: 'WARKOP_WEDANGAN',
+    label: 'Warkop / Wedangan',
+    description: 'Santai merakyat, kopitiam, atau angkringan modern.',
+  },
+  {
+    value: 'BAKERY_DESSERT',
+    label: 'Bakery / Pastry / Non-Kopi',
+    description: 'Fokus roti, cake, gelato, matcha, atau teh.',
+  },
+  {
+    value: 'COWORKING_STUDY',
+    label: 'Coworking / Study',
+    description: 'Dirancang khusus kerja/belajar (meja besar, sunyi, paket durasi).',
+  },
+];
+
+export const SOLO_DISTRICTS = ['Banjarsari', 'Laweyan', 'Jebres', 'Pasar Kliwon', 'Serengan'];
+export const SOLO_RAYA_DISTRICTS = [
+  'Colomadu',
+  'Kartasura',
+  'Solo Baru',
+  'Baki',
+  'Gatak',
+  'Sukoharjo',
+];
+
+export const CAPACITY_LABELS: Record<string, string> = {
+  SMALL: 'Kecil (< 20 kursi)',
+  MEDIUM: 'Sedang (20–50 kursi)',
+  LARGE: 'Besar (50+ kursi)',
+};
+
+export const PARK_LEVEL_LABELS: Record<string, string> = {
+  NONE: 'Tidak ada',
+  LIMITED: 'Terbatas',
+  SPACIOUS: 'Lega',
+};
+
+export function formatPriceRange(range?: { min: number; max: number } | null): string | null {
+  if (!range) return null;
+  const fmt = (n: number) => `Rp ${(n / 1000).toLocaleString('id-ID')}k`;
+  if (range.min === range.max) return fmt(range.min);
+  return `${fmt(range.min)}–${fmt(range.max)}`;
+}
+
+export function detectSoloDistrict(text?: string | null): string | null {
+  if (!text) return null;
+  const lower = text.toLowerCase();
+  for (const d of [...SOLO_DISTRICTS, ...SOLO_RAYA_DISTRICTS]) {
+    if (lower.includes(d.toLowerCase())) return d;
+  }
+  if (lower.includes('grogol')) return 'Solo Baru';
+  return null;
+}
 
 export function formatEnumLabel(
   map: Record<string, string>,

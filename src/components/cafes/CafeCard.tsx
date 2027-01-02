@@ -17,6 +17,9 @@ import {
   Cigarette,
   Bike,
   Car,
+  Wind,
+  Trees,
+  Sparkles,
 } from 'lucide-react';
 import { PARKING_INFO_LABELS, SMOKING_AREA_LABELS, formatEnumLabel } from '@/lib/labels';
 import { Cafe } from '@/types/cafe';
@@ -50,6 +53,7 @@ export default function CafeCard({
   isCurator = false,
 }: CafeCardProps) {
   const { amenities } = cafe;
+  const isSafaried = Boolean(amenities);
 
   const hasWifi = amenities?.has_wifi !== false;
   const wifiSpeed = hasWifi ? amenities?.wifi_speed_mbps || 0 : 0;
@@ -93,7 +97,13 @@ export default function CafeCard({
     }
   };
 
-  const crowd = getCrowdLabel(normalizedCrowd);
+  const crowd = isSafaried
+    ? getCrowdLabel(normalizedCrowd)
+    : {
+        text: 'Terdaftar · Belum disafari',
+        dot: 'bg-roast-300',
+        badge: 'border-canvas-border bg-canvas-surface text-roast-600',
+      };
 
   return (
     <article className="group relative flex flex-col justify-between rounded-2xl border border-canvas-border bg-white p-6 shadow-xs transition-all duration-300 hover:border-canvas-border-hover hover:shadow-xl hover:-translate-y-1">
@@ -110,7 +120,7 @@ export default function CafeCard({
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1.5 text-xs text-roast-400 font-mono">
               <Clock className="h-3.5 w-3.5 text-roast-300" />
-              <span>{cafe.opening_hours || '08:00 - 22:00'}</span>
+              <span>{cafe.opening_hours || 'Jam belum dicatat'}</span>
             </div>
 
             {onToggleBookmark && (
@@ -169,111 +179,129 @@ export default function CafeCard({
         </div>
 
         {/* Spesifikasi teknis (Wi-Fi, Colokan, Kebisingan) */}
-        <div className="mt-5 grid grid-cols-3 gap-2.5 border-y border-canvas-border py-3.5 text-xs">
-          {/* Wi-Fi */}
-          <div className="rounded-xl border border-canvas-border bg-canvas-surface p-2.5 text-center">
-            <div className="flex items-center justify-center gap-1 text-[11px] text-roast-400">
-              <Wifi className="h-3 w-3 text-accent-blue" />
-              <span>Wi-Fi</span>
+        {isSafaried ? (
+          <>
+            <div className="mt-5 grid grid-cols-3 gap-2.5 border-y border-canvas-border py-3.5 text-xs">
+              {/* Wi-Fi */}
+              <div className="rounded-xl border border-canvas-border bg-canvas-surface p-2.5 text-center">
+                <div className="flex items-center justify-center gap-1 text-[11px] text-roast-400">
+                  <Wifi className="h-3 w-3 text-accent-blue" />
+                  <span>Wi-Fi</span>
+                </div>
+                <div className="mt-1 text-base font-bold text-roast-900 font-mono">
+                  {hasWifi ? (
+                    <>
+                      {wifiSpeed} <span className="text-[10px] font-normal text-roast-400">Mbps</span>
+                    </>
+                  ) : (
+                    <span className="text-xs font-sans text-roast-500">Tanpa Wi-Fi</span>
+                  )}
+                </div>
+                <div className="text-[10px] text-accent-blue font-medium">
+                  {!hasWifi
+                    ? 'Fokus ngobrol'
+                    : wifiStability === 'EXCELLENT'
+                    ? 'Sangat Stabil'
+                    : wifiStability === 'FAIR'
+                    ? 'Cukup Stabil'
+                    : 'Kurang Stabil'}
+                </div>
+              </div>
+
+              {/* Colokan */}
+              <div className="rounded-xl border border-canvas-border bg-canvas-surface p-2.5 text-center">
+                <div className="flex items-center justify-center gap-1 text-[11px] text-roast-400">
+                  <Plug className="h-3 w-3 text-crema-500" />
+                  <span>Colokan</span>
+                </div>
+                <div className="mt-1 text-base font-bold text-roast-900">
+                  {plugScore === 'PLENTY' ? 'Banyak' : plugScore === 'LIMITED' ? 'Terbatas' : 'Tidak Ada'}
+                </div>
+                <div className="text-[10px] text-roast-400">
+                  {plugScore === 'PLENTY'
+                    ? 'Di tiap meja'
+                    : plugScore === 'LIMITED'
+                    ? 'Area tertentu'
+                    : 'Tanpa colokan'}
+                </div>
+              </div>
+
+              {/* Suasana */}
+              <div className="rounded-xl border border-canvas-border bg-canvas-surface p-2.5 text-center">
+                <div className="flex items-center justify-center gap-1 text-[11px] text-roast-400">
+                  <Volume2 className="h-3 w-3 text-accent-emerald" />
+                  <span>Suasana</span>
+                </div>
+                <div className="mt-1 text-base font-bold text-roast-900">
+                  {noiseLevel === 'QUIET' ? 'Tenang' : noiseLevel === 'MODERATE' ? 'Sedang' : 'Ramai'}
+                </div>
+                <div className="text-[10px] text-roast-400">
+                  {noiseLevel === 'QUIET' ? 'Fokus nugas' : 'Musik kafe'}
+                </div>
+              </div>
             </div>
-            <div className="mt-1 text-base font-bold text-roast-900 font-mono">
-              {hasWifi ? (
-                <>
-                  {wifiSpeed} <span className="text-[10px] font-normal text-roast-400">Mbps</span>
-                </>
-              ) : (
-                <span className="text-xs font-sans text-roast-500">Tanpa Wi-Fi</span>
+
+            {/* Fasilitas */}
+            <div className="mt-4 flex flex-wrap items-center gap-1.5 text-xs text-roast-600">
+              {amenities?.air_conditioned && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
+                  <Wind className="h-3 w-3 text-roast-400" strokeWidth={1.75} />
+                  <span>Ruang AC</span>
+                </span>
               )}
-            </div>
-            <div className="text-[10px] text-accent-blue font-medium">
-              {!hasWifi
-                ? 'Fokus ngobrol'
-                : wifiStability === 'EXCELLENT'
-                ? 'Sangat Stabil'
-                : wifiStability === 'FAIR'
-                ? 'Cukup Stabil'
-                : 'Kurang Stabil'}
-            </div>
-          </div>
-
-          {/* Colokan */}
-          <div className="rounded-xl border border-canvas-border bg-canvas-surface p-2.5 text-center">
-            <div className="flex items-center justify-center gap-1 text-[11px] text-roast-400">
-              <Plug className="h-3 w-3 text-crema-500" />
-              <span>Colokan</span>
-            </div>
-            <div className="mt-1 text-base font-bold text-roast-900">
-              {plugScore === 'PLENTY' ? 'Banyak' : plugScore === 'LIMITED' ? 'Terbatas' : 'Tidak Ada'}
-            </div>
-            <div className="text-[10px] text-roast-400">
-              {plugScore === 'PLENTY'
-                ? 'Di tiap meja'
-                : plugScore === 'LIMITED'
-                ? 'Area tertentu'
-                : 'Tanpa colokan'}
-            </div>
-          </div>
-
-          {/* Suasana */}
-          <div className="rounded-xl border border-canvas-border bg-canvas-surface p-2.5 text-center">
-            <div className="flex items-center justify-center gap-1 text-[11px] text-roast-400">
-              <Volume2 className="h-3 w-3 text-accent-emerald" />
-              <span>Suasana</span>
-            </div>
-            <div className="mt-1 text-base font-bold text-roast-900">
-              {noiseLevel === 'QUIET' ? 'Tenang' : noiseLevel === 'MODERATE' ? 'Sedang' : 'Ramai'}
-            </div>
-            <div className="text-[10px] text-roast-400">
-              {noiseLevel === 'QUIET' ? 'Fokus nugas' : 'Musik kafe'}
-            </div>
-          </div>
-        </div>
-
-        {/* Fasilitas */}
-        <div className="mt-4 flex flex-wrap items-center gap-1.5 text-xs text-roast-600">
-          {amenities?.air_conditioned && (
-            <span className="rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
-              ❄️ Ruang AC
-            </span>
-          )}
-          {amenities?.has_outdoor && (
-            <span className="rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
-              🌿 Area Terbuka
-            </span>
-          )}
-          {amenities?.has_prayer_room && (
-            <span className="rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
-              🕌 Mushola
-            </span>
-          )}
-          {hasLiveMusic && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-crema-200 bg-crema-50 px-2.5 py-0.5 text-[11px] font-medium text-crema-700">
-              <Music className="h-3 w-3" />
-              <span>Live music</span>
-            </span>
-          )}
-          {amenities?.smoking_area && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
-              <Cigarette className="h-3 w-3 text-roast-400" />
-              <span>{formatEnumLabel(SMOKING_AREA_LABELS, amenities.smoking_area)}</span>
-            </span>
-          )}
-          {amenities?.parking_info && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
-              {amenities.parking_info === 'MOTOR_ONLY' ? (
-                <Bike className="h-3 w-3 text-roast-400" />
-              ) : (
-                <Car className="h-3 w-3 text-roast-400" />
+              {amenities?.has_outdoor && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
+                  <Trees className="h-3 w-3 text-roast-400" strokeWidth={1.75} />
+                  <span>Area Terbuka</span>
+                </span>
               )}
-              <span>{formatEnumLabel(PARKING_INFO_LABELS, amenities.parking_info)}</span>
-            </span>
-          )}
-          <span className="text-roast-400 text-[11px] font-mono ml-auto">
-            {openNow === true ? 'Buka · ' : openNow === false ? 'Tutup · ' : ''}
-            {auditedLabel ? `${auditedLabel} · ` : ''}
-            {cafe.total_reviews} ulasan
-          </span>
-        </div>
+              {amenities?.has_prayer_room && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
+                  <Sparkles className="h-3 w-3 text-roast-400" strokeWidth={1.75} />
+                  <span>Mushola</span>
+                </span>
+              )}
+              {hasLiveMusic && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-crema-200 bg-crema-50 px-2.5 py-0.5 text-[11px] font-medium text-crema-700">
+                  <Music className="h-3 w-3" />
+                  <span>Live music</span>
+                </span>
+              )}
+              {amenities?.smoking_area && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
+                  <Cigarette className="h-3 w-3 text-roast-400" />
+                  <span>{formatEnumLabel(SMOKING_AREA_LABELS, amenities.smoking_area)}</span>
+                </span>
+              )}
+              {amenities?.parking_info && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
+                  {amenities.parking_info === 'MOTOR_ONLY' ? (
+                    <Bike className="h-3 w-3 text-roast-400" />
+                  ) : (
+                    <Car className="h-3 w-3 text-roast-400" />
+                  )}
+                  <span>{formatEnumLabel(PARKING_INFO_LABELS, amenities.parking_info)}</span>
+                </span>
+              )}
+              <span className="text-roast-400 text-[11px] font-mono ml-auto">
+                {openNow === true ? 'Buka · ' : openNow === false ? 'Tutup · ' : ''}
+                {auditedLabel ? `${auditedLabel} · ` : ''}
+                {cafe.total_reviews} ulasan
+              </span>
+            </div>
+          </>
+        ) : (
+          <div className="mt-5 rounded-xl border border-dashed border-canvas-border bg-canvas-surface/80 p-3.5 text-xs text-roast-600">
+            <p className="font-semibold text-roast-800">Spesifikasi WFC belum disafari tim</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-roast-500">
+              Baru tersedia nama, alamat, dan titik Google Maps. Kamu bisa bantu ulas Wi-Fi &amp; colokan setelah mampir.
+            </p>
+            <div className="mt-2 flex items-center justify-between text-[11px] font-mono text-roast-400">
+              <span>{cafe.district || 'Surakarta'}</span>
+              <span>{cafe.total_reviews} ulasan</span>
+            </div>
+          </div>
+        )}
 
         <div className="mt-4">
           <CrowdPulseBar key={cafe.id} cafeId={cafe.id} initialPulse={cafe.live_pulse} compact />

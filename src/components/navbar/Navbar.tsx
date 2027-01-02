@@ -2,7 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Coffee, Bookmark, Map, PlusCircle } from 'lucide-react';
+import { Bookmark, Map, PlusCircle } from 'lucide-react';
+import CafePulseLogoMark from '@/components/brand/CafePulseLogo';
 
 interface NavbarProps {
   totalBookmarks?: number;
@@ -22,13 +23,13 @@ export default function Navbar({
   return (
     <header className="sticky top-0 z-40 w-full border-b border-canvas-border bg-canvas-bg/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-        <Link href="/" className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-canvas-border bg-canvas-surface text-crema-500 shadow-xs">
-            <Coffee className="h-4 w-4" />
+        <Link href="/" className="flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-canvas-border bg-white shadow-xs">
+            <CafePulseLogoMark className="h-5 w-5" />
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-base font-bold tracking-tight text-roast-900">
-              cafepulse<span className="text-crema-500">.</span>
+              cafepulse<span className="cafepulse-dot-pulse text-crema-500">.</span>
             </span>
             <span className="text-xs font-mono text-roast-400 hidden sm:inline">
               / Solo

@@ -13,13 +13,16 @@ import {
 import { Cafe } from '@/types/cafe';
 import CrowdPulseBar from '@/components/cafes/CrowdPulseBar';
 import {
+  CAPACITY_LABELS,
   CROWD_LABELS,
+  PARK_LEVEL_LABELS,
   PARKING_INFO_LABELS,
   PRICE_TIER_LABELS,
   SEATING_TYPE_LABELS,
   SMOKING_AREA_LABELS,
   WIFI_POLICY_LABELS,
   formatEnumLabel,
+  formatPriceRange,
 } from '@/lib/labels';
 import {
   X,
@@ -35,6 +38,19 @@ import {
   ExternalLink,
   MessageSquarePlus,
   Trash2,
+  Wind,
+  Trees,
+  Sparkles,
+  Cigarette,
+  Car,
+  Armchair,
+  Coffee,
+  Music,
+  Ruler,
+  Utensils,
+  Croissant,
+  Bike,
+  CheckCircle2,
 } from 'lucide-react';
 
 interface CafeDetailModalProps {
@@ -89,6 +105,7 @@ export default function CafeDetailModal({
 
   const currentCafe = detailData?.data || cafe;
   const amenities = currentCafe.amenities;
+  const isSafaried = Boolean(amenities);
   const reviews = currentCafe.reviews || [];
 
   const avgFromReviews =
@@ -133,27 +150,32 @@ export default function CafeDetailModal({
     switch (density) {
       case 'LOW':
         return {
-          text: '🟢 Sepi (Kondusif)',
+          text: 'Sepi (Kondusif)',
           badge: 'border-emerald-200 bg-emerald-50 text-emerald-800',
         };
       case 'MODERATE':
         return {
-          text: '🟡 Keramaian Sedang',
+          text: 'Keramaian Sedang',
           badge: 'border-amber-200 bg-amber-50 text-amber-800',
         };
       case 'FULL':
-        return { text: '🔴 Ramai / Penuh', badge: 'border-rose-200 bg-rose-50 text-rose-800' };
+        return { text: 'Ramai / Penuh', badge: 'border-rose-200 bg-rose-50 text-rose-800' };
       default:
         return { text: 'Normal', badge: 'border-canvas-border bg-canvas-surface text-roast-700' };
     }
   };
 
-  const crowd = getCrowdBadge(crowdNormalized);
+  const crowd = isSafaried
+    ? getCrowdBadge(crowdNormalized)
+    : {
+        text: 'Terdaftar · Belum disafari',
+        badge: 'border-canvas-border bg-canvas-surface text-roast-600',
+      };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <div
-        className="fixed inset-0 bg-roast-950/50 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 overflow-hidden overscroll-contain bg-roast-950/50 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
 
@@ -161,15 +183,23 @@ export default function CafeDetailModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="cafe-detail-title"
-        className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-canvas-border bg-white text-roast-900 shadow-2xl overflow-hidden"
+        className="relative z-10 flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-t-3xl border border-canvas-border bg-white text-roast-900 shadow-2xl overflow-hidden overscroll-contain sm:max-h-[90vh] sm:rounded-2xl pb-[env(safe-area-inset-bottom)] sm:pb-0"
       >
-        <div className="flex items-center justify-between border-b border-canvas-border bg-canvas-surface px-6 py-4">
-          <div className="flex items-center gap-2 text-xs text-roast-500">
-            <span className="font-mono font-semibold text-roast-900">Kafe #{currentCafe.id}</span>
-            <span>/ Suasana &amp; Fasilitas Lengkap</span>
+        <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-roast-200 sm:hidden" aria-hidden="true" />
+        <div className="flex items-center justify-between gap-2 border-b border-canvas-border bg-canvas-surface px-4 py-3 sm:px-6 sm:py-4">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 font-mono text-[11px] font-bold uppercase ${
+                isSafaried
+                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                  : 'bg-white text-roast-600 border border-canvas-border'
+              }`}
+            >
+              {isSafaried ? 'Tersafari' : 'Belum Disafari'}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             {onReview && (
               <button
                 type="button"
@@ -177,9 +207,9 @@ export default function CafeDetailModal({
                   onClose();
                   onReview(currentCafe);
                 }}
-                className="flex items-center gap-1.5 rounded-full bg-crema-500 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-crema-600"
+                className="flex h-10 items-center gap-1.5 rounded-full bg-crema-500 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-crema-600 sm:h-auto sm:py-1.5 sm:px-3"
               >
-                <MessageSquarePlus className="h-3 w-3" />
+                <MessageSquarePlus className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Beri Rating</span>
               </button>
             )}
@@ -191,10 +221,10 @@ export default function CafeDetailModal({
                   onClose();
                   onEdit(currentCafe);
                 }}
-                className="flex items-center gap-1.5 rounded-full border border-canvas-border bg-white px-3 py-1.5 text-xs font-semibold text-roast-900 transition-colors hover:border-canvas-border-hover hover:bg-canvas-bg"
+                className="flex h-10 items-center gap-1.5 rounded-full border border-canvas-border bg-white px-3 text-xs font-semibold text-roast-900 transition-colors hover:border-canvas-border-hover hover:bg-canvas-bg sm:h-auto sm:py-1.5"
               >
-                <Edit2 className="h-3 w-3" />
-                <span>Edit Data</span>
+                <Edit2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span className="hidden sm:inline">Edit Data</span>
               </button>
             )}
 
@@ -210,29 +240,30 @@ export default function CafeDetailModal({
                   deleteMutation.mutate(currentCafe.id);
                 }}
                 title="Hapus kafe (klik 2x untuk konfirmasi)"
-                className={`flex items-center justify-center rounded-full border px-2.5 h-7 text-[11px] font-semibold transition-colors ${
+                className={`flex h-10 min-w-10 items-center justify-center rounded-full border px-2.5 text-[11px] font-semibold transition-colors sm:h-8 sm:min-w-8 ${
                   confirmDelete
                     ? 'border-rose-600 bg-rose-600 text-white'
                     : 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white'
                 }`}
               >
-                {confirmDelete ? 'Yakin?' : <Trash2 className="h-3.5 w-3.5" />}
+                {confirmDelete ? 'Yakin?' : <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />}
               </button>
             )}
 
             <button
               type="button"
               onClick={handleShare}
-              className="flex items-center gap-1.5 rounded-full border border-canvas-border bg-white px-3 py-1.5 text-xs font-semibold text-roast-900 transition-colors hover:border-canvas-border-hover hover:bg-canvas-bg"
+              aria-label="Bagikan kafe"
+              className="flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full border border-canvas-border bg-white px-3 text-xs font-semibold text-roast-900 transition-colors hover:border-canvas-border-hover hover:bg-canvas-bg sm:h-auto sm:py-1.5"
             >
               {copiedShare ? (
                 <>
-                  <Check className="h-3 w-3 text-emerald-600" />
+                  <Check className="h-3.5 w-3.5 text-emerald-600" strokeWidth={1.75} />
                   <span className="hidden sm:inline">Tersalin</span>
                 </>
               ) : (
                 <>
-                  <Share2 className="h-3 w-3" />
+                  <Share2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span className="hidden sm:inline">Bagikan</span>
                 </>
               )}
@@ -242,9 +273,9 @@ export default function CafeDetailModal({
               type="button"
               onClick={onClose}
               aria-label="Tutup detail kafe"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-canvas-border bg-white text-roast-400 transition-colors hover:text-roast-900 hover:border-canvas-border-hover"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-canvas-border bg-white text-roast-600 transition-colors hover:text-roast-900 hover:border-canvas-border-hover sm:h-9 sm:w-9"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" strokeWidth={1.75} />
             </button>
           </div>
         </div>
@@ -285,7 +316,7 @@ export default function CafeDetailModal({
               <div className="flex items-center gap-2 sm:justify-end">
                 <Clock className="h-3.5 w-3.5 shrink-0 text-roast-400" />
                 <span className="font-mono">
-                  Buka: {currentCafe.opening_hours || '08:00 - 22:00'}
+                  Buka: {currentCafe.opening_hours || 'Belum dicatat'}
                 </span>
               </div>
             </div>
@@ -311,164 +342,355 @@ export default function CafeDetailModal({
               Kenyamanan &amp; Fasilitas Tempat
             </h3>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-canvas-border bg-canvas-surface p-4">
-                <div className="flex items-center justify-between text-roast-500 text-xs">
-                  <span>Kecepatan Unduh</span>
-                  <Wifi className="h-3.5 w-3.5 text-accent-blue" />
+            {isSafaried ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-canvas-border bg-canvas-surface p-4">
+                  <div className="flex items-center justify-between text-roast-500 text-xs">
+                    <span>Kecepatan Unduh</span>
+                    <Wifi className="h-3.5 w-3.5 text-accent-blue" />
+                  </div>
+                  <div className="mt-2 text-2xl font-bold font-mono text-roast-900">
+                    {amenities?.has_wifi === false ? (
+                      <span className="text-lg">Tanpa Wi-Fi</span>
+                    ) : (
+                      <>
+                        {amenities?.wifi_speed_mbps ?? '-'}
+                        {amenities?.wifi_speed_mbps ? (
+                          <span className="ml-1 text-xs font-normal text-roast-400">Mbps</span>
+                        ) : null}
+                      </>
+                    )}
+                  </div>
+                  <div className="mt-1 text-xs text-roast-500">
+                    {amenities?.has_wifi === false ? (
+                      <span>Tidak tersedia Wi-Fi</span>
+                    ) : (
+                      <>
+                        {amenities?.wifi_policy
+                          ? `${formatEnumLabel(WIFI_POLICY_LABELS, amenities.wifi_policy)} · `
+                          : 'Stabilitas: '}
+                        <span className="text-accent-blue font-semibold">
+                          {wifiStability === 'EXCELLENT'
+                            ? 'Sangat Stabil'
+                            : wifiStability === 'FAIR'
+                            ? 'Cukup Stabil'
+                            : 'Kurang Stabil'}
+                        </span>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <div className="mt-2 text-2xl font-bold font-mono text-roast-900">
-                  {amenities?.has_wifi === false ? (
-                    <span className="text-lg">Tanpa Wi-Fi</span>
-                  ) : (
-                    <>
-                      {amenities?.wifi_speed_mbps ?? '-'}
-                      {amenities?.wifi_speed_mbps ? (
-                        <span className="ml-1 text-xs font-normal text-roast-400">Mbps</span>
-                      ) : null}
-                    </>
-                  )}
-                </div>
-                <div className="mt-1 text-xs text-roast-500">
-                  {amenities?.has_wifi === false ? (
-                    <span>Tidak tersedia Wi-Fi</span>
-                  ) : (
-                    <>
-                      {amenities?.wifi_policy
-                        ? `${formatEnumLabel(WIFI_POLICY_LABELS, amenities.wifi_policy)} · `
-                        : 'Stabilitas: '}
-                      <span className="text-accent-blue font-semibold">
-                        {wifiStability === 'EXCELLENT'
-                          ? 'Sangat Stabil'
-                          : wifiStability === 'FAIR'
-                          ? 'Cukup Stabil'
-                          : 'Kurang Stabil'}
-                      </span>
-                    </>
-                  )}
-                </div>
-              </div>
 
-              <div className="rounded-xl border border-canvas-border bg-canvas-surface p-4">
-                <div className="flex items-center justify-between text-roast-500 text-xs">
-                  <span>Ketersediaan Daya</span>
-                  <Plug className="h-3.5 w-3.5 text-crema-500" />
+                <div className="rounded-xl border border-canvas-border bg-canvas-surface p-4">
+                  <div className="flex items-center justify-between text-roast-500 text-xs">
+                    <span>Ketersediaan Daya</span>
+                    <Plug className="h-3.5 w-3.5 text-crema-500" />
+                  </div>
+                  <div className="mt-2 text-2xl font-bold text-roast-900">
+                    {plugScore === 'PLENTY'
+                      ? 'Banyak'
+                      : plugScore === 'LIMITED'
+                      ? 'Terbatas'
+                      : 'Tidak Ada'}
+                  </div>
+                  <div className="mt-1 text-xs text-roast-500">
+                    {plugScore === 'PLENTY'
+                      ? 'Colokan di tiap meja'
+                      : plugScore === 'LIMITED'
+                      ? 'Di dinding tertentu'
+                      : 'Tanpa akses stopkontak'}
+                  </div>
                 </div>
-                <div className="mt-2 text-2xl font-bold text-roast-900">
-                  {plugScore === 'PLENTY'
-                    ? 'Banyak'
-                    : plugScore === 'LIMITED'
-                    ? 'Terbatas'
-                    : 'Tidak Ada'}
-                </div>
-                <div className="mt-1 text-xs text-roast-500">
-                  {plugScore === 'PLENTY'
-                    ? 'Colokan di tiap meja'
-                    : plugScore === 'LIMITED'
-                    ? 'Di dinding tertentu'
-                    : 'Tanpa akses stopkontak'}
-                </div>
-              </div>
 
-              <div className="rounded-xl border border-canvas-border bg-canvas-surface p-4">
-                <div className="flex items-center justify-between text-roast-500 text-xs">
-                  <span>Tingkat Kebisingan</span>
-                  <Volume2 className="h-3.5 w-3.5 text-emerald-600" />
-                </div>
-                <div className="mt-2 text-2xl font-bold text-emerald-700">
-                  {noiseLevel === 'QUIET'
-                    ? 'Tenang'
-                    : noiseLevel === 'MODERATE'
-                    ? 'Sedang'
-                    : 'Ramai'}
-                </div>
-                <div className="mt-1 text-xs text-roast-500">
-                  {noiseLevel === 'QUIET'
-                    ? 'Kondusif untuk fokus nugas'
-                    : 'Suasana musik santai'}
+                <div className="rounded-xl border border-canvas-border bg-canvas-surface p-4">
+                  <div className="flex items-center justify-between text-roast-500 text-xs">
+                    <span>Tingkat Kebisingan</span>
+                    <Volume2 className="h-3.5 w-3.5 text-emerald-600" />
+                  </div>
+                  <div className="mt-2 text-2xl font-bold text-emerald-700">
+                    {noiseLevel === 'QUIET'
+                      ? 'Tenang'
+                      : noiseLevel === 'MODERATE'
+                      ? 'Sedang'
+                      : 'Ramai'}
+                  </div>
+                  <div className="mt-1 text-xs text-roast-500">
+                    {noiseLevel === 'QUIET'
+                      ? 'Kondusif untuk fokus nugas'
+                      : 'Suasana musik santai'}
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-canvas-border bg-canvas-surface p-5 text-xs text-roast-600 space-y-1.5">
+                <p className="font-semibold text-roast-900">Terdaftar · Belum disafari tim</p>
+                <p className="leading-relaxed">
+                  Data Wi-Fi, colokan, kebisingan, AC, mushola, dan parkir untuk tempat ini belum kami cek langsung di lapangan. Kalau kamu pernah mampir, bantu bagikan lewat tombol <strong>Beri Rating</strong>.
+                </p>
+              </div>
+            )}
           </div>
 
-          <div>
-            <h3 className="text-xs font-mono font-semibold text-roast-400 uppercase tracking-wider mb-3">
-              Fasilitas Pendukung
-            </h3>
+          {isSafaried && (() => {
+            const sd = amenities?.specs_detail;
+            const hasDetailedPrice = Boolean(
+              sd?.price?.drink || sd?.price?.food || sd?.price?.pastry
+            );
+            const hasPrice = hasDetailedPrice || Boolean(amenities?.price_tier);
 
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 text-xs">
-              <div
-                className={`flex items-center gap-2 rounded-xl border p-3 ${
-                  amenities?.air_conditioned
-                    ? 'border-canvas-border bg-white text-roast-900 font-medium'
-                    : 'border-canvas-border/50 bg-canvas-surface text-roast-400'
-                }`}
-              >
-                <span>❄️</span>
-                <span>Ruangan Ber-AC</span>
-              </div>
+            const seatingValue =
+              sd?.seating_zones && sd.seating_zones.length > 0
+                ? sd.seating_zones.join(', ')
+                : amenities?.seating_type
+                ? formatEnumLabel(SEATING_TYPE_LABELS, amenities.seating_type)
+                : null;
 
-              <div
-                className={`flex items-center gap-2 rounded-xl border p-3 ${
-                  amenities?.has_outdoor
-                    ? 'border-canvas-border bg-white text-roast-900 font-medium'
-                    : 'border-canvas-border/50 bg-canvas-surface text-roast-400'
-                }`}
-              >
-                <span>🌿</span>
-                <span>Area Outdoor</span>
-              </div>
+            const capacityValue = sd?.capacity_tier
+              ? [
+                  formatEnumLabel(CAPACITY_LABELS, sd.capacity_tier),
+                  sd.zone_notes || '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              : sd?.zone_notes || null;
 
-              <div
-                className={`flex items-center gap-2 rounded-xl border p-3 ${
-                  amenities?.has_prayer_room
-                    ? 'border-canvas-border bg-white text-roast-900 font-medium'
-                    : 'border-canvas-border/50 bg-canvas-surface text-roast-400'
-                }`}
-              >
-                <span>🕌</span>
-                <span>Mushola Tersedia</span>
-              </div>
+            const plugValue =
+              sd?.plug_details && sd.plug_details.length > 0
+                ? sd.plug_details.join(', ')
+                : null;
 
-              {amenities?.smoking_area && (
-                <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                  <span>🚬</span>
-                  <span>{formatEnumLabel(SMOKING_AREA_LABELS, amenities.smoking_area)}</span>
-                </div>
-              )}
+            const smokingValue =
+              sd?.smoking_areas && sd.smoking_areas.length > 0
+                ? sd.smoking_areas.join(', ')
+                : amenities?.smoking_area
+                ? formatEnumLabel(SMOKING_AREA_LABELS, amenities.smoking_area)
+                : null;
 
-              {amenities?.parking_info && (
-                <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                  <span>🅿️</span>
-                  <span>{formatEnumLabel(PARKING_INFO_LABELS, amenities.parking_info)}</span>
-                </div>
-              )}
+            const hasDetailedParking = Boolean(
+              sd?.parking?.motor || sd?.parking?.car
+            );
+            const hasParking =
+              hasDetailedParking || Boolean(amenities?.parking_info);
 
-              {amenities?.seating_type && (
-                <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                  <span>🪑</span>
-                  <span>Duduk: {formatEnumLabel(SEATING_TYPE_LABELS, amenities.seating_type)}</span>
-                </div>
-              )}
+            const hasSpaceDetails = Boolean(
+              seatingValue || capacityValue || plugValue || smokingValue
+            );
 
-              {amenities?.price_tier && (
-                <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                  <span>☕</span>
-                  <span>{formatEnumLabel(PRICE_TIER_LABELS, amenities.price_tier)}</span>
-                </div>
-              )}
+            return (
+              <div className="space-y-4">
+                <h3 className="text-xs font-mono font-semibold text-roast-400 uppercase tracking-wider">
+                  Fasilitas Pendukung
+                </h3>
 
-              {amenities?.has_live_music && (
-                <div className="flex items-center gap-2 rounded-xl border border-crema-200 bg-crema-50 p-3 text-crema-800 font-medium sm:col-span-3">
-                  <span>🎵</span>
-                  <span>
-                    Live music
-                    {amenities.live_music_schedule ? ` · ${amenities.live_music_schedule}` : ''}
+                {/* 1. Amenity Check Chips */}
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 ${
+                      amenities?.air_conditioned
+                        ? 'border-canvas-border bg-white text-roast-900 font-medium'
+                        : 'border-dashed border-canvas-border/70 bg-canvas-surface text-roast-400 line-through'
+                    }`}
+                  >
+                    <Wind className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                    <span>AC</span>
                   </span>
+
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 ${
+                      amenities?.has_outdoor
+                        ? 'border-canvas-border bg-white text-roast-900 font-medium'
+                        : 'border-dashed border-canvas-border/70 bg-canvas-surface text-roast-400 line-through'
+                    }`}
+                  >
+                    <Trees className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                    <span>Outdoor</span>
+                  </span>
+
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 ${
+                      amenities?.has_prayer_room
+                        ? 'border-canvas-border bg-white text-roast-900 font-medium'
+                        : 'border-dashed border-canvas-border/70 bg-canvas-surface text-roast-400 line-through'
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                    <span>Mushola</span>
+                  </span>
+
+                  {sd?.has_toilet_clean && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-canvas-border bg-white px-3 py-1.5 font-medium text-roast-900">
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" strokeWidth={1.75} />
+                      <span>Toilet Bersih</span>
+                    </span>
+                  )}
+
+                  {amenities?.has_live_music && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-crema-200 bg-crema-50 px-3 py-1.5 font-medium text-crema-800">
+                      <Music className="h-3.5 w-3.5 shrink-0 text-crema-600" strokeWidth={1.75} />
+                      <span>
+                        Live Music
+                        {amenities.live_music_schedule
+                          ? ` · ${amenities.live_music_schedule}`
+                          : ''}
+                      </span>
+                    </span>
+                  )}
                 </div>
-              )}
-            </div>
-          </div>
+
+                {/* 2. Kisaran Harga (no duplicate tier + item ranges) */}
+                {hasPrice && (
+                  <div className="rounded-2xl border border-canvas-border bg-white p-3.5 space-y-2.5">
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-roast-400">
+                      Kisaran Harga
+                    </p>
+                    {hasDetailedPrice ? (
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs">
+                        {sd?.price?.drink && (
+                          <div className="flex items-center gap-2.5 rounded-xl bg-canvas-surface px-3 py-2.5">
+                            <Coffee className="h-4 w-4 shrink-0 text-crema-600" strokeWidth={1.75} />
+                            <div className="min-w-0">
+                              <span className="block text-[10px] text-roast-500">Minuman</span>
+                              <span className="font-mono font-bold text-roast-900">
+                                {formatPriceRange(sd.price.drink)}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                        {sd?.price?.food && (
+                          <div className="flex items-center gap-2.5 rounded-xl bg-canvas-surface px-3 py-2.5">
+                            <Utensils className="h-4 w-4 shrink-0 text-crema-600" strokeWidth={1.75} />
+                            <div className="min-w-0">
+                              <span className="block text-[10px] text-roast-500">Makanan</span>
+                              <span className="font-mono font-bold text-roast-900">
+                                {formatPriceRange(sd.price.food)}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                        {sd?.price?.pastry && (
+                          <div className="flex items-center gap-2.5 rounded-xl bg-canvas-surface px-3 py-2.5">
+                            <Croissant className="h-4 w-4 shrink-0 text-crema-600" strokeWidth={1.75} />
+                            <div className="min-w-0">
+                              <span className="block text-[10px] text-roast-500">Pastry</span>
+                              <span className="font-mono font-bold text-roast-900">
+                                {formatPriceRange(sd.price.pastry)}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-xs font-medium text-roast-900">
+                        <Coffee className="h-4 w-4 shrink-0 text-crema-600" strokeWidth={1.75} />
+                        <span>{formatEnumLabel(PRICE_TIER_LABELS, amenities?.price_tier)}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 3. Ruang, Colokan & Aturan (single source per attribute) */}
+                {hasSpaceDetails && (
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-xs">
+                    {seatingValue && (
+                      <div className="flex items-start gap-2.5 rounded-xl border border-canvas-border bg-white p-3">
+                        <Armchair className="mt-0.5 h-4 w-4 shrink-0 text-roast-500" strokeWidth={1.75} />
+                        <div className="min-w-0 space-y-0.5">
+                          <span className="block font-mono text-[10px] uppercase tracking-wide text-roast-400">
+                            Area Duduk
+                          </span>
+                          <span className="block font-medium leading-snug text-roast-900">
+                            {seatingValue}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {capacityValue && (
+                      <div className="flex items-start gap-2.5 rounded-xl border border-canvas-border bg-white p-3">
+                        <Ruler className="mt-0.5 h-4 w-4 shrink-0 text-roast-500" strokeWidth={1.75} />
+                        <div className="min-w-0 space-y-0.5">
+                          <span className="block font-mono text-[10px] uppercase tracking-wide text-roast-400">
+                            Kapasitas
+                          </span>
+                          <span className="block font-medium leading-snug text-roast-900">
+                            {capacityValue}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {plugValue && (
+                      <div className="flex items-start gap-2.5 rounded-xl border border-canvas-border bg-white p-3">
+                        <Plug className="mt-0.5 h-4 w-4 shrink-0 text-roast-500" strokeWidth={1.75} />
+                        <div className="min-w-0 space-y-0.5">
+                          <span className="block font-mono text-[10px] uppercase tracking-wide text-roast-400">
+                            Detail Colokan
+                          </span>
+                          <span className="block font-medium leading-snug text-roast-900">
+                            {plugValue}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {smokingValue && (
+                      <div className="flex items-start gap-2.5 rounded-xl border border-canvas-border bg-white p-3">
+                        <Cigarette className="mt-0.5 h-4 w-4 shrink-0 text-roast-500" strokeWidth={1.75} />
+                        <div className="min-w-0 space-y-0.5">
+                          <span className="block font-mono text-[10px] uppercase tracking-wide text-roast-400">
+                            Merokok / Vape
+                          </span>
+                          <span className="block font-medium leading-snug text-roast-900">
+                            {smokingValue}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 4. Parkiran (motor & mobil dipisah rapi tanpa duplikat) */}
+                {hasParking && (
+                  <div className="rounded-2xl border border-canvas-border bg-white p-3.5 space-y-2">
+                    <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-roast-400">
+                      Parkiran
+                    </p>
+                    {hasDetailedParking ? (
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        {sd?.parking?.motor && (
+                          <div className="flex items-center gap-2 rounded-xl bg-canvas-surface px-3 py-2">
+                            <Bike className="h-4 w-4 shrink-0 text-roast-500" strokeWidth={1.75} />
+                            <div>
+                              <span className="block text-[10px] text-roast-500">Motor</span>
+                              <span className="font-semibold text-roast-900">
+                                {formatEnumLabel(PARK_LEVEL_LABELS, sd.parking.motor)}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                        {sd?.parking?.car && (
+                          <div className="flex items-center gap-2 rounded-xl bg-canvas-surface px-3 py-2">
+                            <Car className="h-4 w-4 shrink-0 text-roast-500" strokeWidth={1.75} />
+                            <div>
+                              <span className="block text-[10px] text-roast-500">Mobil</span>
+                              <span className="font-semibold text-roast-900">
+                                {formatEnumLabel(PARK_LEVEL_LABELS, sd.parking.car)}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-xs font-medium text-roast-900">
+                        <Car className="h-4 w-4 shrink-0 text-roast-500" strokeWidth={1.75} />
+                        <span>{formatEnumLabel(PARKING_INFO_LABELS, amenities?.parking_info)}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           <div className="border-t border-canvas-border pt-5">
             <div className="flex items-center justify-between mb-3.5">

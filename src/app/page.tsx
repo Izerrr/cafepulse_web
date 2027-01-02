@@ -1,50 +1,54 @@
 'use client';
 
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
-import { api, isCafeLateNightOr24h, isCafeOpenNow } from '@/lib/api';
 import {
-  Cafe,
-  CafeCluster,
-  FilterState,
-  MapsPlaceCandidate,
-  PriceTier,
-} from '@/types/cafe';
+  AlertCircle,
+  Check,
+  Clock,
+  Coffee,
+  Columns2,
+  Copy,
+  Download,
+  Filter,
+  LayoutGrid,
+  Map as MapIcon,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react';
+import { api, isCafeLateNightOr24h, isCafeOpenNow } from '@/lib/api';
+import { Cafe, MapsPlaceCandidate } from '@/types/cafe';
 import Navbar from '@/components/navbar/Navbar';
 import OnlinesHero from '@/components/hero/OnlinesHero';
-import MoodSwitcher, { MoodMode } from '@/components/filters/MoodSwitcher';
-import FilterBar from '@/components/filters/FilterBar';
+import FilterSidebar, {
+  ExplorerFilterState,
+  INITIAL_EXPLORER_FILTERS,
+  countActiveExplorerFilters,
+} from '@/components/filters/FilterSidebar';
 import CafeCard from '@/components/cafes/CafeCard';
 import CafeDetailModal from '@/components/cafes/CafeDetailModal';
 import AddCafeModal from '@/components/cafes/AddCafeModal';
 import EditCafeModal from '@/components/cafes/EditCafeModal';
 import { AddReviewModal } from '@/components/cafes/AddReviewModal';
 import SuggestCafeModal from '@/components/cafes/SuggestCafeModal';
+import AboutSection from '@/components/about/AboutSection';
+import MobileAppShell from '@/components/mobile/MobileAppShell';
 import { UserAccessModal } from '@/components/auth/UserAccessModal';
 import Footer from '@/components/footer/Footer';
 import { useBookmarks } from '@/hooks/useBookmarks';
 import { useUserRole } from '@/hooks/useUserRole';
-import {
-  Coffee,
-  RefreshCw,
-  AlertCircle,
-  LayoutGrid,
-  Map as MapIcon,
-  Copy,
-  Check,
-  Download,
-  Clock,
-  Columns2,
-} from 'lucide-react';
+import { useIsMobile } from '@/hooks/useIsMobile';
+import { GeoCoords, haversineKm } from '@/lib/geo';
 
 const CafeInteractiveMap = dynamic(
   () => import('@/components/map/CafeInteractiveMap'),
   {
     ssr: false,
     loading: () => (
-      <div className="h-130 w-full rounded-3xl border border-canvas-border bg-canvas-surface flex flex-col items-center justify-center gap-3 text-roast-600 animate-pulse">
-        <MapIcon className="w-8 h-8 text-crema-500" />
+      <div className="h-[520px] w-full rounded-2xl border border-canvas-border bg-canvas-surface flex flex-col items-center justify-center gap-3 text-roast-600 animate-pulse">
+        <MapIcon className="h-7 w-7 text-crema-500" strokeWidth={1.75} />
         <span className="font-mono text-xs uppercase tracking-widest">
           Memuat Peta Solo...
         </span>
@@ -53,48 +57,49 @@ const CafeInteractiveMap = dynamic(
   }
 );
 
-const initialFilters: FilterState = {
-  search: '',
-  crowdDensity: 'ALL',
-  minWifiSpeed: 0,
-  plugScore: 'ALL',
-  noiseLevel: 'ALL',
-  acOnly: false,
-  outdoorOnly: false,
-  prayerRoomOnly: false,
-};
-
 type ViewMode = 'both' | 'map' | 'grid';
+type SortMode = 'relevant' | 'wifi_desc' | 'audited_desc' | 'nearest';
+
+const GRID_PAGE_SIZE = 24;
+
+function getEstimatedDrinkMaxRp(cafe: Cafe): number | null {
+  const drink = cafe.amenities?.specs_detail?.price?.drink;
+  if (drink && typeof drink.max === 'number') return drink.max;
+  const tier = cafe.amenities?.price_tier;
+  if (tier === 'BUDGET') return 20000;
+  if (tier === 'MID') return 35000;
+  if (tier === 'PREMIUM') return 55000;
+  return null;
+}
 
 export default function HomePage() {
-  const [filters, setFilters] = useState<FilterState>(initialFilters);
-  const [currentMood, setCurrentMood] = useState<MoodMode>('ALL');
-  const [openNowOnly, setOpenNowOnly] = useState(false);
-  const [lateNightOnly, setLateNightOnly] = useState(false);
-  const [wifiFilter, setWifiFilter] = useState<'ALL' | 'HAS_WIFI' | 'NO_WIFI'>('ALL');
-  const [liveMusicFilter, setLiveMusicFilter] = useState<'ALL' | 'WITH' | 'WITHOUT'>('ALL');
-  const [clusterFilter, setClusterFilter] = useState<'ALL' | CafeCluster>('ALL');
-  const [priceFilter, setPriceFilter] = useState<'ALL' | PriceTier>('ALL');
+  const [filters, setFilters] = useState<ExplorerFilterState>(INITIAL_EXPLORER_FILTERS);
+  const [sortMode, setSortMode] = useState<SortMode>('relevant');
   const [viewMode, setViewMode] = useState<ViewMode>('both');
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const [pagination, setPagination] = useState<{ key: string; count: number }>({
+    key: '',
+    count: GRID_PAGE_SIZE,
+  });
 
   const [selectedCafe, setSelectedCafe] = useState<Cafe | null>(null);
+  const [userLocation, setUserLocation] = useState<GeoCoords | null>(null);
+  const handledDeepLinkRef = useRef(false);
   const [editingCafe, setEditingCafe] = useState<Cafe | null>(null);
   const [reviewingCafe, setReviewingCafe] = useState<Cafe | null>(null);
   const [auditCandidate, setAuditCandidate] = useState<MapsPlaceCandidate | null>(null);
   const [pendingEditCafe, setPendingEditCafe] = useState<Cafe | null>(null);
-  const [pendingAuditCandidate, setPendingAuditCandidate] = useState<MapsPlaceCandidate | null>(
-    null
-  );
+  const [pendingAuditCandidate, setPendingAuditCandidate] = useState<MapsPlaceCandidate | null>(null);
   const [pendingActionMessage, setPendingActionMessage] = useState<string | null>(null);
-  const [pendingOpenAddModal, setPendingOpenAddModal] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSuggestModalOpen, setIsSuggestModalOpen] = useState(false);
   const [isAccessModalOpen, setIsAccessModalOpen] = useState(false);
+  const [bookmarkCopied, setBookmarkCopied] = useState(false);
 
   const { isBookmarked, toggleBookmark, totalBookmarks, bookmarkedIds, buildBookmarksJson } =
     useBookmarks();
   const { role, isCurator, loginAsCurator, logoutToVisitor } = useUserRole();
-  const [bookmarkCopied, setBookmarkCopied] = useState(false);
+  const isMobile = useIsMobile();
 
   const exploreRef = useRef<HTMLDivElement>(null);
 
@@ -111,10 +116,7 @@ export default function HomePage() {
     if (!isCurator) {
       setPendingEditCafe(cafe);
       setPendingAuditCandidate(null);
-      setPendingOpenAddModal(false);
-      setPendingActionMessage(
-        `Akses kurator diperlukan untuk mengubah data "${cafe.name}".`
-      );
+      setPendingActionMessage(`Masuk sebagai admin untuk mengubah data "${cafe.name}".`);
       setIsAccessModalOpen(true);
       return;
     }
@@ -125,10 +127,7 @@ export default function HomePage() {
     if (!isCurator) {
       setPendingAuditCandidate(candidate);
       setPendingEditCafe(null);
-      setPendingOpenAddModal(false);
-      setPendingActionMessage(
-        `Akses kurator diperlukan untuk menambahkan "${candidate.name}" ke database.`
-      );
+      setPendingActionMessage(`Masuk sebagai admin untuk menambahkan "${candidate.name}".`);
       setIsAccessModalOpen(true);
       return;
     }
@@ -146,10 +145,6 @@ export default function HomePage() {
     } else if (pendingEditCafe) {
       setEditingCafe(pendingEditCafe);
       setPendingEditCafe(null);
-    } else if (pendingOpenAddModal) {
-      setPendingOpenAddModal(false);
-      setAuditCandidate(null);
-      setIsAddModalOpen(true);
     }
   };
 
@@ -162,6 +157,7 @@ export default function HomePage() {
   const {
     data: cafeResponse,
     isLoading,
+    isFetching,
     isError,
     error,
     refetch,
@@ -172,6 +168,160 @@ export default function HomePage() {
   });
 
   const allCafes = useMemo(() => cafeResponse?.data || [], [cafeResponse?.data]);
+
+  // Open cafe detail modal automatically when shared via /?cafe=<id>
+  useEffect(() => {
+    if (handledDeepLinkRef.current || allCafes.length === 0 || typeof window === 'undefined') return;
+    const rawId = new URLSearchParams(window.location.search).get('cafe');
+    if (!rawId) {
+      handledDeepLinkRef.current = true;
+      return;
+    }
+    const targetId = Number(rawId);
+    handledDeepLinkRef.current = true;
+    const found = allCafes.find((c) => c.id === targetId);
+    if (found) {
+      const raf = window.requestAnimationFrame(() => setSelectedCafe(found));
+      return () => window.cancelAnimationFrame(raf);
+    }
+  }, [allCafes]);
+  const auditedCount = useMemo(
+    () => allCafes.filter((c) => Boolean(c.amenities)).length,
+    [allCafes]
+  );
+
+  const districtCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of allCafes) {
+      const d = c.district?.trim();
+      if (d) map.set(d, (map.get(d) || 0) + 1);
+    }
+    return Array.from(map.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'id'));
+  }, [allCafes]);
+
+  const handleToggleFocusMode = (isFocus: boolean) => {
+    setFilters((prev) => ({
+      ...prev,
+      noiseLevel: isFocus ? 'QUIET' : 'ALL',
+    }));
+  };
+
+  const handleSelectCafe = (cafe: Cafe) => {
+    api.recordEvent({ event_type: 'open_cafe_detail', cafe_id: cafe.id });
+    setSelectedCafe(cafe);
+  };
+
+  const filteredCafes = useMemo(() => {
+    const q = filters.search.trim().toLowerCase();
+    const list = allCafes.filter((cafe) => {
+      if (filters.bookmarksOnly && !bookmarkedIds.includes(cafe.id)) return false;
+
+      if (q) {
+        const hay = `${cafe.name} ${cafe.address} ${cafe.district || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
+      if (filters.openNow && isCafeOpenNow(cafe.opening_hours) !== true) return false;
+      if (filters.lateNight && !isCafeLateNightOr24h(cafe.opening_hours)) return false;
+
+      if (filters.districts.length > 0) {
+        const d = (cafe.district || '').trim();
+        if (!filters.districts.includes(d)) return false;
+      }
+
+      if (filters.clusters.length > 0) {
+        if (!cafe.cluster || !filters.clusters.includes(cafe.cluster)) return false;
+      }
+
+      const am = cafe.amenities;
+      if (filters.maxDrinkPriceK < 60) {
+        const est = getEstimatedDrinkMaxRp(cafe);
+        if (est === null || est > filters.maxDrinkPriceK * 1000) return false;
+      }
+
+      const requiresAmenity =
+        filters.noiseLevel !== 'ALL' ||
+        filters.wifiMode !== 'ALL' ||
+        filters.plugPlenty ||
+        filters.acOnly ||
+        filters.outdoorOnly ||
+        filters.prayerRoomOnly ||
+        filters.liveMusicOnly ||
+        filters.carParkOnly;
+
+      if (!am) return !requiresAmenity;
+
+      if (filters.noiseLevel !== 'ALL' && am.noise_level !== filters.noiseLevel) return false;
+      if (filters.wifiMode === 'FAST_50' && (am.has_wifi === false || am.wifi_speed_mbps < 50)) {
+        return false;
+      }
+      if (filters.wifiMode === 'NO_WIFI' && am.has_wifi !== false) return false;
+      if (filters.plugPlenty && am.plug_score !== 'PLENTY') return false;
+      if (filters.acOnly && !am.air_conditioned) return false;
+      if (filters.outdoorOnly && !am.has_outdoor) return false;
+      if (filters.prayerRoomOnly && !am.has_prayer_room) return false;
+      if (filters.liveMusicOnly && !am.has_live_music) return false;
+      if (filters.carParkOnly) {
+        const carDetail = am.specs_detail?.parking?.car;
+        const hasCar =
+          carDetail === 'LIMITED' ||
+          carDetail === 'SPACIOUS' ||
+          am.parking_info === 'CAR_LIMITED' ||
+          am.parking_info === 'CAR_SPACIOUS';
+        if (!hasCar) return false;
+      }
+
+      return true;
+    });
+
+    if (sortMode === 'wifi_desc') {
+      return [...list].sort((a, b) => {
+        const wa = a.amenities && a.amenities.has_wifi !== false ? a.amenities.wifi_speed_mbps || 0 : -1;
+        const wb = b.amenities && b.amenities.has_wifi !== false ? b.amenities.wifi_speed_mbps || 0 : -1;
+        return wb - wa;
+      });
+    }
+    if (sortMode === 'audited_desc') {
+      return [...list].sort((a, b) => {
+        const ta = a.last_audited_at ? new Date(a.last_audited_at).getTime() : 0;
+        const tb = b.last_audited_at ? new Date(b.last_audited_at).getTime() : 0;
+        return tb - ta;
+      });
+    }
+    if (sortMode === 'nearest' && userLocation) {
+      return [...list].sort((a, b) => {
+        const da =
+          a.latitude != null && a.longitude != null
+            ? haversineKm(userLocation, { lat: a.latitude, lng: a.longitude })
+            : Number.POSITIVE_INFINITY;
+        const db =
+          b.latitude != null && b.longitude != null
+            ? haversineKm(userLocation, { lat: b.latitude, lng: b.longitude })
+            : Number.POSITIVE_INFINITY;
+        return da - db;
+      });
+    }
+    return list;
+  }, [allCafes, filters, bookmarkedIds, sortMode, userLocation]);
+
+  const filterKey = useMemo(
+    () => JSON.stringify([filters, sortMode]),
+    [filters, sortMode]
+  );
+  const visibleCount = pagination.key === filterKey ? pagination.count : GRID_PAGE_SIZE;
+  const visibleCafes = useMemo(
+    () => filteredCafes.slice(0, visibleCount),
+    [filteredCafes, visibleCount]
+  );
+  const remainingCafes = Math.max(0, filteredCafes.length - visibleCafes.length);
+  const activeFilterCount = countActiveExplorerFilters(filters);
+
+  const resetAllFilters = () => {
+    setFilters(INITIAL_EXPLORER_FILTERS);
+    setSortMode('relevant');
+  };
 
   const downloadBookmarksFile = (json: string) => {
     const blob = new Blob([json], { type: 'application/json' });
@@ -194,145 +344,63 @@ export default function HomePage() {
     }
   };
 
-  const handleExportBookmarksJson = () => {
-    downloadBookmarksFile(buildBookmarksJson(allCafes));
-  };
-
-  const handleSelectMood = (mood: MoodMode) => {
-    setCurrentMood(mood);
-    if (mood === 'ALL') {
-      setFilters(initialFilters);
-      setOpenNowOnly(false);
-      setLateNightOnly(false);
-      setWifiFilter('ALL');
-      setLiveMusicFilter('ALL');
-      setClusterFilter('ALL');
-      setPriceFilter('ALL');
-    } else if (mood === 'DEEP_WORK') {
-      setFilters({
-        ...initialFilters,
-        minWifiSpeed: 50,
-        plugScore: 'PLENTY',
-        noiseLevel: 'QUIET',
-      });
-    } else if (mood === 'MEETING') {
-      setFilters({
-        ...initialFilters,
-        acOnly: true,
-      });
-    }
-  };
-
-  const handleToggleFocusMode = (isFocus: boolean) => {
-    setFilters((prev) => ({
-      ...prev,
-      crowdDensity: isFocus ? 'LOW' : 'ALL',
-    }));
-  };
-
-  const handleSelectCafe = (cafe: Cafe) => {
-    api.recordEvent({ event_type: 'open_cafe_detail', cafe_id: cafe.id });
-    setSelectedCafe(cafe);
-  };
-
-  const filteredCafes = useMemo(() => {
-    const q = filters.search.trim().toLowerCase();
-    return allCafes.filter((cafe) => {
-      if (currentMood === 'BOOKMARKS' && !bookmarkedIds.includes(cafe.id)) {
-        return false;
-      }
-
-      if (q) {
-        const hay = `${cafe.name} ${cafe.address} ${cafe.district || ''}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-
-      if (filters.crowdDensity !== 'ALL') {
-        const normCrowd = (cafe.crowd_density || '').toUpperCase();
-        const mapped = normCrowd === 'HIGH' ? 'FULL' : normCrowd;
-        if (mapped !== filters.crowdDensity) return false;
-      }
-
-      if (openNowOnly && isCafeOpenNow(cafe.opening_hours) !== true) {
-        return false;
-      }
-
-      if (lateNightOnly && !isCafeLateNightOr24h(cafe.opening_hours)) {
-        return false;
-      }
-
-      if (clusterFilter !== 'ALL' && cafe.cluster !== clusterFilter) {
-        return false;
-      }
-
-      if (priceFilter !== 'ALL' && cafe.amenities?.price_tier !== priceFilter) {
-        return false;
-      }
-
-      const amenities = cafe.amenities;
-      if (wifiFilter === 'HAS_WIFI' && amenities?.has_wifi === false) return false;
-      if (wifiFilter === 'NO_WIFI' && amenities?.has_wifi !== false) return false;
-      if (liveMusicFilter === 'WITH' && !amenities?.has_live_music) return false;
-      if (liveMusicFilter === 'WITHOUT' && amenities?.has_live_music) return false;
-
-      const requiresAmenity =
-        filters.minWifiSpeed > 0 ||
-        filters.plugScore !== 'ALL' ||
-        filters.noiseLevel !== 'ALL' ||
-        filters.acOnly ||
-        filters.outdoorOnly ||
-        filters.prayerRoomOnly;
-      if (!amenities) return !requiresAmenity;
-
-      if (filters.minWifiSpeed > 0 && (amenities.has_wifi === false || amenities.wifi_speed_mbps < filters.minWifiSpeed)) {
-        return false;
-      }
-      if (filters.plugScore !== 'ALL' && amenities.plug_score !== filters.plugScore) {
-        return false;
-      }
-      if (filters.noiseLevel !== 'ALL' && amenities.noise_level !== filters.noiseLevel) {
-        return false;
-      }
-      if (filters.acOnly && !amenities.air_conditioned) return false;
-      if (filters.outdoorOnly && !amenities.has_outdoor) return false;
-      if (filters.prayerRoomOnly && !amenities.has_prayer_room) return false;
-
-      return true;
-    });
-  }, [allCafes, filters, currentMood, bookmarkedIds, openNowOnly, lateNightOnly, wifiFilter, liveMusicFilter, clusterFilter, priceFilter]);
-
-  const hasExtraFilters =
-    openNowOnly ||
-    lateNightOnly ||
-    wifiFilter !== 'ALL' ||
-    liveMusicFilter !== 'ALL' ||
-    clusterFilter !== 'ALL' ||
-    priceFilter !== 'ALL' ||
-    currentMood !== 'ALL';
-
-  const resetAllFilters = () => {
-    setFilters(initialFilters);
-    setCurrentMood('ALL');
-    setOpenNowOnly(false);
-    setLateNightOnly(false);
-    setWifiFilter('ALL');
-    setLiveMusicFilter('ALL');
-    setClusterFilter('ALL');
-    setPriceFilter('ALL');
-  };
-
   const reviewsEnabled = publicSettings?.public_reviews_enabled !== false;
-
   const maintenanceBanner = publicSettings?.maintenance_banner?.trim() || '';
   const heroAnnouncement = publicSettings?.hero_announcement?.trim() || '';
 
   return (
     <main className="min-h-screen bg-canvas-bg text-roast-900">
+      {isMobile === null ? (
+        <div className="min-h-[100dvh] bg-canvas-bg" aria-hidden="true" />
+      ) : isMobile ? (
+        <>
+          <MobileAppShell
+            cafes={filteredCafes}
+            allCafes={allCafes}
+            totalCafes={allCafes.length}
+            auditedCount={auditedCount}
+            isLoading={isLoading}
+            isRefreshing={isFetching}
+            isError={isError}
+            onRetry={() => void refetch()}
+            userLocation={userLocation}
+            onUserLocation={setUserLocation}
+            filters={filters}
+            onChangeFilters={setFilters}
+            onResetFilters={resetAllFilters}
+            sortMode={sortMode}
+            onChangeSortMode={setSortMode}
+            onOpenFilterSheet={() => setMobileFilterOpen(true)}
+            onOpenDetail={handleSelectCafe}
+            onOpenReview={reviewsEnabled ? (c) => setReviewingCafe(c) : undefined}
+            onOpenSuggest={() => setIsSuggestModalOpen(true)}
+            totalBookmarks={totalBookmarks}
+            bookmarkedIds={bookmarkedIds}
+            isBookmarked={isBookmarked}
+            onToggleBookmark={toggleBookmark}
+            onCopyBookmarksJson={() => void handleCopyBookmarksJson()}
+            onDownloadBookmarks={() => downloadBookmarksFile(buildBookmarksJson(allCafes))}
+            bookmarkCopied={bookmarkCopied}
+            maintenanceBanner={maintenanceBanner}
+          />
+          <FilterSidebar
+            filters={filters}
+            onChange={setFilters}
+            onReset={resetAllFilters}
+            districtCounts={districtCounts}
+            totalBookmarks={totalBookmarks}
+            totalResults={filteredCafes.length}
+            mobileOpen={mobileFilterOpen}
+            onCloseMobile={() => setMobileFilterOpen(false)}
+          />
+        </>
+      ) : (
+      <>
       <Navbar
         totalBookmarks={totalBookmarks}
-        isBookmarkActive={currentMood === 'BOOKMARKS'}
+        isBookmarkActive={filters.bookmarksOnly}
         onFilterBookmarks={() =>
-          handleSelectMood(currentMood === 'BOOKMARKS' ? 'ALL' : 'BOOKMARKS')
+          setFilters((prev) => ({ ...prev, bookmarksOnly: !prev.bookmarksOnly }))
         }
         onOpenMapView={handleOpenMapView}
         onOpenSuggestModal={() => setIsSuggestModalOpen(true)}
@@ -358,287 +426,337 @@ export default function HomePage() {
         onToggleFocusMode={handleToggleFocusMode}
       />
 
-      <div ref={exploreRef} className="scroll-mt-14">
-        <MoodSwitcher
-          currentMood={currentMood}
-          onSelectMood={handleSelectMood}
-          totalBookmarks={totalBookmarks}
-        />
-
-        <FilterBar
-          filters={filters}
-          onChange={setFilters}
-          onReset={resetAllFilters}
-          totalResults={filteredCafes.length}
-          hasExtraFilters={hasExtraFilters}
-        />
-
-        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
-          {/* Controls bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-canvas-border">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-bold text-roast-900">
-                Peta Kafe Solo ({filteredCafes.length})
+      {/* Explorer Workspace: rounded sheet right below the 100svh hero (zero peek on initial load) */}
+      <div
+        ref={exploreRef}
+        className="relative z-10 mt-0 scroll-mt-14 rounded-t-[32px] border-t border-canvas-border bg-canvas-surface shadow-[0_-12px_36px_rgba(30,23,20,0.05)]"
+      >
+        <div className="mx-auto max-w-7xl px-4 pb-14 pt-8 sm:px-6 lg:px-8">
+          <div className="mb-6 flex flex-col gap-1.5 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="font-mono text-[11px] font-semibold uppercase tracking-widest text-crema-600">
+                Surakarta &middot; Direktori Peta
+              </p>
+              <h2 className="mt-1 text-xl font-bold tracking-tight text-roast-900 sm:text-2xl">
+                Jelajahi Kafe di Surakarta
               </h2>
-
-              <button
-                type="button"
-                onClick={() => setOpenNowOnly((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                  openNowOnly
-                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
-                    : 'border-canvas-border bg-white text-roast-600 hover:border-canvas-border-hover'
-                }`}
-              >
-                <Clock className="h-3 w-3" />
-                <span>Buka sekarang</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setLateNightOnly((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                  lateNightOnly
-                    ? 'border-roast-900 bg-roast-900 text-white'
-                    : 'border-canvas-border bg-white text-roast-600 hover:border-canvas-border-hover'
-                }`}
-              >
-                <span>24 Jam / Malam</span>
-              </button>
-
-              <select
-                value={clusterFilter}
-                onChange={(e) => setClusterFilter(e.target.value as 'ALL' | CafeCluster)}
-                aria-label="Filter klaster tempat"
-                className="rounded-full border border-canvas-border bg-white px-3 py-1 text-xs font-medium text-roast-700 focus:border-crema-500 focus:outline-none"
-              >
-                <option value="ALL">Semua Klaster</option>
-                <option value="SPECIALTY_COFFEE">Specialty Coffee</option>
-                <option value="WARKOP_WEDANGAN">Warkop &amp; Wedangan</option>
-                <option value="COFFEE_EATERY">Coffee &amp; Eatery</option>
-                <option value="COWORKING_STUDY">Coworking / Study</option>
-              </select>
-
-              <select
-                value={priceFilter}
-                onChange={(e) => setPriceFilter(e.target.value as 'ALL' | PriceTier)}
-                aria-label="Filter kisaran harga"
-                className="rounded-full border border-canvas-border bg-white px-3 py-1 text-xs font-medium text-roast-700 focus:border-crema-500 focus:outline-none"
-              >
-                <option value="ALL">Semua Harga</option>
-                <option value="BUDGET">Budget (&lt; 20k)</option>
-                <option value="MID">Menengah (20–35k)</option>
-                <option value="PREMIUM">Premium (&gt; 35k)</option>
-              </select>
-
-              <select
-                value={wifiFilter}
-                onChange={(e) => setWifiFilter(e.target.value as 'ALL' | 'HAS_WIFI' | 'NO_WIFI')}
-                aria-label="Filter ketersediaan Wi-Fi"
-                className="rounded-full border border-canvas-border bg-white px-3 py-1 text-xs font-medium text-roast-700 focus:border-crema-500 focus:outline-none"
-              >
-                <option value="ALL">Wi-Fi: Semua</option>
-                <option value="HAS_WIFI">Ada Wi-Fi</option>
-                <option value="NO_WIFI">Tanpa Wi-Fi</option>
-              </select>
-
-              <select
-                value={liveMusicFilter}
-                onChange={(e) => setLiveMusicFilter(e.target.value as 'ALL' | 'WITH' | 'WITHOUT')}
-                aria-label="Filter live music"
-                className="rounded-full border border-canvas-border bg-white px-3 py-1 text-xs font-medium text-roast-700 focus:border-crema-500 focus:outline-none"
-              >
-                <option value="ALL">Live Music: Semua</option>
-                <option value="WITH">Ada Live Music</option>
-                <option value="WITHOUT">Tanpa Live Music</option>
-              </select>
             </div>
+            <p className="text-xs text-roast-500">
+              Saring jam buka, area, dan fasilitas kerja dari panel filter.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-[264px_1fr] gap-6 items-start">
+          <FilterSidebar
+            filters={filters}
+            onChange={setFilters}
+            onReset={resetAllFilters}
+            districtCounts={districtCounts}
+            totalBookmarks={totalBookmarks}
+            totalResults={filteredCafes.length}
+            mobileOpen={mobileFilterOpen}
+            onCloseMobile={() => setMobileFilterOpen(false)}
+          />
 
-            <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-              {currentMood === 'BOOKMARKS' && totalBookmarks > 0 && (
-                <div className="inline-flex items-center gap-1.5">
+          <div className="min-w-0 space-y-5">
+            {/* Clean 1-row Search, Sort & View Controls */}
+            <div className="rounded-2xl border border-canvas-border bg-white p-3.5 shadow-xs space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <div className="relative flex-1 min-w-0">
+                  <Search
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-roast-400"
+                    strokeWidth={1.75}
+                  />
+                  <input
+                    type="search"
+                    value={filters.search}
+                    onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value }))}
+                    placeholder="Cari nama kafe, jalan, atau kawasan di Solo..."
+                    aria-label="Cari kafe"
+                    className="w-full rounded-full border border-canvas-border bg-canvas-surface py-2 pl-10 pr-8 text-xs text-roast-900 placeholder:text-roast-400 focus:border-crema-500 focus:bg-white focus:outline-none"
+                  />
+                  {filters.search && (
+                    <button
+                      type="button"
+                      onClick={() => setFilters((prev) => ({ ...prev, search: '' }))}
+                      aria-label="Hapus pencarian"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-roast-400 hover:text-roast-900"
+                    >
+                      <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                  {/* Mobile Filter Sheet Trigger */}
                   <button
                     type="button"
-                    onClick={handleCopyBookmarksJson}
-                    className="flex items-center gap-1.5 rounded-full border border-canvas-border bg-canvas-surface px-3 py-1.5 text-[11px] font-semibold text-roast-800 hover:border-crema-500 transition-colors"
+                    onClick={() => setMobileFilterOpen(true)}
+                    className="lg:hidden inline-flex items-center gap-1.5 rounded-full border border-canvas-border bg-canvas-surface px-3.5 py-2 text-xs font-semibold text-roast-900 hover:border-roast-900 shrink-0"
                   >
-                    {bookmarkCopied ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>JSON Tersalin</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5 text-crema-500" />
-                        <span>Salin JSON</span>
-                      </>
+                    <Filter className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <span>Filter</span>
+                    {activeFilterCount > 0 && (
+                      <span className="rounded-full bg-roast-900 px-1.5 py-0.5 font-mono text-[10px] text-white">
+                        {activeFilterCount}
+                      </span>
                     )}
                   </button>
+
+                  {/* Mobile 1-click Buka Sekarang shortcut */}
                   <button
                     type="button"
-                    onClick={handleExportBookmarksJson}
-                    className="flex items-center gap-1.5 rounded-full border border-canvas-border bg-canvas-surface px-3 py-1.5 text-[11px] font-semibold text-roast-800 hover:border-crema-500 transition-colors"
+                    onClick={() => setFilters((prev) => ({ ...prev, openNow: !prev.openNow }))}
+                    className={`lg:hidden inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold shrink-0 transition-colors ${
+                      filters.openNow
+                        ? 'border-roast-900 bg-roast-900 text-white'
+                        : 'border-canvas-border bg-white text-roast-700'
+                    }`}
                   >
-                    <Download className="w-3.5 h-3.5 text-crema-500" />
-                    <span>Ekspor</span>
+                    <Clock className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <span>Buka</span>
                   </button>
-                </div>
-              )}
 
-              <div className="inline-flex rounded-full border border-canvas-border bg-canvas-surface p-1 shadow-xs">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('both')}
-                  className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-all ${
-                    viewMode === 'both'
-                      ? 'bg-roast-900 text-white'
-                      : 'text-roast-600 hover:text-roast-900'
-                  }`}
-                >
-                  <Columns2 className="w-3.5 h-3.5" />
-                  <span>Peta + Daftar</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('map')}
-                  className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-all ${
-                    viewMode === 'map'
-                      ? 'bg-crema-500 text-white'
-                      : 'text-roast-600 hover:text-roast-900'
-                  }`}
-                >
-                  <MapIcon className="w-3.5 h-3.5" />
-                  <span>Peta</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('grid')}
-                  className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-all ${
-                    viewMode === 'grid'
-                      ? 'bg-roast-900 text-white'
-                      : 'text-roast-600 hover:text-roast-900'
-                  }`}
-                >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                  <span>Daftar</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {isLoading && (
-            <div className="space-y-6">
-              <div className="h-[58dvh] min-h-[320px] sm:h-115 rounded-3xl border border-canvas-border bg-white animate-pulse" />
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                {[1, 2, 3].map((n) => (
-                  <div
-                    key={n}
-                    className="h-64 rounded-2xl border border-canvas-border bg-white animate-pulse"
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {isError && (
-            <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-8 text-center text-xs">
-              <AlertCircle className="mx-auto h-8 w-8 text-rose-500 mb-2.5" />
-              <h3 className="text-sm font-semibold text-rose-900">
-                Gagal memuat data kafe
-              </h3>
-              <p className="mt-1 text-rose-700">
-                {(error as Error)?.message || 'Koneksi ke server terputus.'}
-              </p>
-              <button
-                type="button"
-                onClick={() => refetch()}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 transition-colors"
-              >
-                <RefreshCw className="h-3 w-3" />
-                <span>Coba Lagi</span>
-              </button>
-            </div>
-          )}
-
-          {!isLoading && !isError && (
-            <>
-              {/* MAP FIRST */}
-              {(viewMode === 'both' || viewMode === 'map') && (
-                <CafeInteractiveMap
-                  cafes={filteredCafes}
-                  allCafes={allCafes}
-                  onSelectCafe={handleSelectCafe}
-                  onReviewCafe={(cafe) => setReviewingCafe(cafe)}
-                  onAuditCandidate={handleAuditCandidate}
-                  isCurator={isCurator}
-                  onRequestCuratorAccess={(reason) => {
-                    setPendingActionMessage(reason);
-                    setIsAccessModalOpen(true);
-                  }}
-                />
-              )}
-
-              {/* LIST BELOW MAP */}
-              {(viewMode === 'both' || viewMode === 'grid') && (
-                <section className="space-y-4 pt-2">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-base font-bold text-roast-900">
-                      Daftar Tempat ({filteredCafes.length})
-                    </h3>
+                  {/* View mode segmented toggle (always single-line) */}
+                  <div className="inline-flex rounded-full border border-canvas-border bg-canvas-surface p-0.5 shrink-0 ml-auto sm:ml-0">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('both')}
+                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                        viewMode === 'both'
+                          ? 'bg-roast-900 text-white'
+                          : 'text-roast-600 hover:text-roast-900'
+                      }`}
+                    >
+                      <Columns2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span className="hidden sm:inline">Peta + Daftar</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('map')}
+                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                        viewMode === 'map'
+                          ? 'bg-roast-900 text-white'
+                          : 'text-roast-600 hover:text-roast-900'
+                      }`}
+                    >
+                      <MapIcon className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span>Peta</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('grid')}
+                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                        viewMode === 'grid'
+                          ? 'bg-roast-900 text-white'
+                          : 'text-roast-600 hover:text-roast-900'
+                      }`}
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span>Daftar</span>
+                    </button>
                   </div>
+                </div>
+              </div>
 
-                  {filteredCafes.length === 0 ? (
-                    <div className="rounded-2xl border border-canvas-border bg-white p-10 text-center shadow-xs">
-                      <Coffee className="mx-auto h-9 w-9 text-roast-300 mb-3" />
-                      <h4 className="text-sm font-bold text-roast-900">
-                        {currentMood === 'BOOKMARKS'
-                          ? 'Belum ada kafe yang kamu simpan'
-                          : 'Belum ada tempat yang cocok dengan filter ini'}
-                      </h4>
-                      <p className="mt-1.5 text-xs text-roast-600 max-w-md mx-auto">
-                        {currentMood === 'BOOKMARKS'
-                          ? 'Tekan ikon bookmark pada kartu kafe untuk menyimpannya.'
-                          : 'Coba reset filter atau sarankan tempat favoritmu di Solo lewat tautan Google Maps.'}
-                      </p>
-                      <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={resetAllFilters}
-                          className="rounded-full border border-canvas-border bg-white px-4 py-2 text-xs font-semibold text-roast-900 hover:border-canvas-border-hover transition-colors"
-                        >
-                          Reset Filter
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setIsSuggestModalOpen(true)}
-                          className="rounded-full bg-roast-900 px-4 py-2 text-xs font-semibold text-white hover:bg-crema-500 transition-colors"
-                        >
-                          Saranin Tempat
-                        </button>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-canvas-border pt-2.5 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-roast-900">
+                    Menampilkan {filteredCafes.length} tempat
+                  </span>
+                  <span className="text-roast-300">|</span>
+                  <span className="text-roast-500">Urutkan:</span>
+                  {(
+                    [
+                      ['relevant', 'Relevan'],
+                      ['wifi_desc', 'Wi-Fi Tercepat'],
+                      ['audited_desc', 'Terbaru Dicek'],
+                    ] as Array<[SortMode, string]>
+                  ).map(([val, lbl]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setSortMode(val)}
+                      className={`rounded-full px-2.5 py-1 font-semibold transition-colors ${
+                        sortMode === val
+                          ? 'bg-roast-900 text-white'
+                          : 'border border-canvas-border bg-canvas-surface text-roast-700 hover:border-roast-900'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+
+                {filters.bookmarksOnly && totalBookmarks > 0 && (
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleCopyBookmarksJson}
+                      className="inline-flex items-center gap-1 rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-1 font-semibold text-roast-800 hover:border-crema-500"
+                    >
+                      {bookmarkCopied ? (
+                        <Check className="h-3 w-3 text-emerald-600" strokeWidth={1.75} />
+                      ) : (
+                        <Copy className="h-3 w-3 text-crema-500" strokeWidth={1.75} />
+                      )}
+                      <span>{bookmarkCopied ? 'Tersalin' : 'Salin JSON'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadBookmarksFile(buildBookmarksJson(allCafes))}
+                      className="inline-flex items-center gap-1 rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-1 font-semibold text-roast-800 hover:border-crema-500"
+                    >
+                      <Download className="h-3 w-3 text-crema-500" strokeWidth={1.75} />
+                      <span>Ekspor</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {isLoading && (
+              <div className="space-y-5">
+                <div className="h-[52dvh] min-h-[320px] rounded-2xl border border-canvas-border bg-white animate-pulse" />
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                  {[1, 2, 3, 4].map((n) => (
+                    <div
+                      key={n}
+                      className="h-56 rounded-2xl border border-canvas-border bg-white animate-pulse"
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {isError && (
+              <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-8 text-center text-xs">
+                <AlertCircle className="mx-auto mb-2.5 h-8 w-8 text-rose-500" strokeWidth={1.75} />
+                <h3 className="text-sm font-semibold text-rose-900">
+                  Gagal memuat daftar kafe
+                </h3>
+                <p className="mt-1 text-rose-700">
+                  {(error as Error)?.message || 'Koneksi ke server sedang terputus.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => refetch()}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 transition-colors"
+                >
+                  <RefreshCw className="h-3 w-3" strokeWidth={1.75} />
+                  <span>Coba Lagi</span>
+                </button>
+              </div>
+            )}
+
+            {!isLoading && !isError && (
+              <>
+                {(viewMode === 'both' || viewMode === 'map') && (
+                  <CafeInteractiveMap
+                    cafes={filteredCafes}
+                    allCafes={allCafes}
+                    onSelectCafe={handleSelectCafe}
+                    onReviewCafe={(cafe) => setReviewingCafe(cafe)}
+                    onAuditCandidate={handleAuditCandidate}
+                    isCurator={isCurator}
+                    onRequestCuratorAccess={(reason) => {
+                      setPendingActionMessage(reason);
+                      setIsAccessModalOpen(true);
+                    }}
+                  />
+                )}
+
+                {(viewMode === 'both' || viewMode === 'grid') && (
+                  <section className="space-y-4 pt-1">
+                    <h2 className="text-sm font-bold text-roast-900">
+                      Daftar Tempat ({filteredCafes.length})
+                    </h2>
+
+                    {filteredCafes.length === 0 ? (
+                      <div className="rounded-2xl border border-canvas-border bg-white p-10 text-center shadow-xs">
+                        <Coffee className="mx-auto mb-3 h-9 w-9 text-roast-300" strokeWidth={1.75} />
+                        <h3 className="text-sm font-bold text-roast-900">
+                          {filters.bookmarksOnly
+                            ? 'Belum ada kafe yang kamu simpan'
+                            : 'Belum ada tempat yang cocok dengan filter ini'}
+                        </h3>
+                        <p className="mx-auto mt-1.5 max-w-md text-xs text-roast-600">
+                          {filters.bookmarksOnly
+                            ? 'Tekan ikon bookmark pada kartu kafe untuk menyimpannya.'
+                            : 'Coba reset sebagian filter atau sarankan tempat favoritmu di Solo.'}
+                        </p>
+                        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={resetAllFilters}
+                            className="rounded-full border border-canvas-border bg-white px-4 py-2 text-xs font-semibold text-roast-900 hover:border-roast-900"
+                          >
+                            Reset Filter
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIsSuggestModalOpen(true)}
+                            className="rounded-full bg-roast-900 px-4 py-2 text-xs font-semibold text-white hover:bg-crema-500"
+                          >
+                            Saranin Tempat
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                      {filteredCafes.map((cafe) => (
-                        <CafeCard
-                          key={cafe.id}
-                          cafe={cafe}
-                          onExplore={handleSelectCafe}
-                          onEdit={handleRequestEdit}
-                          onReview={reviewsEnabled ? (c) => setReviewingCafe(c) : undefined}
-                          isBookmarked={isBookmarked(cafe.id)}
-                          onToggleBookmark={toggleBookmark}
-                          isCurator={isCurator}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </section>
-              )}
-            </>
-          )}
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                          {visibleCafes.map((cafe) => (
+                            <CafeCard
+                              key={cafe.id}
+                              cafe={cafe}
+                              onExplore={handleSelectCafe}
+                              onEdit={handleRequestEdit}
+                              onReview={reviewsEnabled ? (c) => setReviewingCafe(c) : undefined}
+                              isBookmarked={isBookmarked(cafe.id)}
+                              onToggleBookmark={toggleBookmark}
+                              isCurator={isCurator}
+                            />
+                          ))}
+                        </div>
+
+                        {remainingCafes > 0 && (
+                          <div className="flex flex-col items-center gap-2 pt-3">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPagination({
+                                  key: filterKey,
+                                  count: visibleCount + GRID_PAGE_SIZE,
+                                })
+                              }
+                              className="inline-flex items-center gap-2 rounded-full border border-canvas-border bg-white px-6 py-2.5 text-xs font-semibold text-roast-900 shadow-xs hover:border-crema-500"
+                            >
+                              <span>Muat Lebih Banyak</span>
+                              <span className="font-mono text-roast-500">(sisa {remainingCafes})</span>
+                            </button>
+                            <p className="font-mono text-[11px] text-roast-400">
+                              Menampilkan {visibleCafes.length} dari {filteredCafes.length} tempat
+                            </p>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </section>
+                )}
+              </>
+            )}
+          </div>
+        </div>
         </div>
       </div>
+
+      <AboutSection
+        totalCafes={allCafes.length}
+        auditedCount={auditedCount}
+      />
+
+      <Footer onOpenSuggestModal={() => setIsSuggestModalOpen(true)} />
+      </>
+      )}
 
       <CafeDetailModal
         cafe={selectedCafe}
@@ -668,10 +786,7 @@ export default function HomePage() {
         initialCandidate={auditCandidate}
       />
 
-      <EditCafeModal
-        cafe={editingCafe}
-        onClose={() => setEditingCafe(null)}
-      />
+      <EditCafeModal cafe={editingCafe} onClose={() => setEditingCafe(null)} />
 
       <AddReviewModal
         key={reviewingCafe?.id ?? 'no-review'}
@@ -691,7 +806,6 @@ export default function HomePage() {
           setPendingActionMessage(null);
           setPendingAuditCandidate(null);
           setPendingEditCafe(null);
-          setPendingOpenAddModal(false);
         }}
         role={role}
         onLoginCurator={loginAsCurator}
@@ -699,8 +813,6 @@ export default function HomePage() {
         pendingActionMessage={pendingActionMessage}
         onSuccessAuth={handleResumeAfterAuth}
       />
-
-      <Footer />
     </main>
   );
 }

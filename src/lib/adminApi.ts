@@ -4,10 +4,10 @@ import {
   setAdminToken,
 } from '@/lib/api';
 import { Cafe, CafeReview, MapsPlaceCandidate } from '@/types/cafe';
+import { TeamMember, TeamMemberInput } from '@/lib/team';
 
 const PRIMARY_API_URL =
   process.env.NEXT_PUBLIC_API_URL || 'https://api.cafepulse.izerworks.my.id';
-const FALLBACK_API_URL = 'https://cafepulse-api.vercel.app';
 
 export interface AdminAnalytics {
   total_cafes: number;
@@ -20,6 +20,7 @@ export interface AdminAnalytics {
   avg_wifi_mbps: number | null;
   avg_completeness_pct: number;
   low_completeness_count?: number;
+  unsafaried_count?: number;
   completeness_by_cafe_id?: Record<string, number>;
   data_coverage?: {
     wifi_measured: number;
@@ -156,31 +157,16 @@ async function adminFetch<T>(
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  let lastErr: Error | null = null;
-  for (const base of [PRIMARY_API_URL, FALLBACK_API_URL]) {
-    try {
-      const res = await fetchWithTimeout(`${base}${endpoint}`, { ...options, headers }, timeoutMs);
-      const body = await res.json().catch(() => null);
-      if (!res.ok) {
-        const err = new AdminApiError(
-          body?.message || body?.error || `HTTP ${res.status}`,
-          res.status
-        );
-        if (res.status >= 400 && res.status < 500 && res.status !== 404) {
-          throw err;
-        }
-        lastErr = err;
-        continue;
-      }
-      return body as T;
-    } catch (err) {
-      if (err instanceof AdminApiError && err.status >= 400 && err.status < 500 && err.status !== 404) {
-        throw err;
-      }
-      lastErr = err instanceof Error ? err : new Error('Koneksi ke server gagal.');
-    }
+  // Never fall back to a production host for authenticated admin requests
+  const res = await fetchWithTimeout(`${PRIMARY_API_URL}${endpoint}`, { ...options, headers }, timeoutMs);
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new AdminApiError(
+      body?.message || body?.error || `HTTP ${res.status}`,
+      res.status
+    );
   }
-  throw lastErr || new Error('Tidak bisa menghubungi server backend.');
+  return body as T;
 }
 
 export const adminApi = {
@@ -319,6 +305,13 @@ export const adminApi = {
     });
   },
 
+  async bulkDelete(ids: number[]): Promise<{ deleted: number }> {
+    return adminFetch('/api/admin/cafes/bulk-delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    });
+  },
+
   async parseImportFile(file: File): Promise<ImportParseResult> {
     const token = getAdminToken();
     const formData = new FormData();
@@ -326,39 +319,23 @@ export const adminApi = {
     const headers: Record<string, string> = {};
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    let lastErr: Error | null = null;
-    for (const base of [PRIMARY_API_URL, FALLBACK_API_URL]) {
-      try {
-        const res = await fetchWithTimeout(
-          `${base}/api/admin/import/parse`,
-          {
-            method: 'POST',
-            headers,
-            body: formData,
-          },
-          20000
-        );
-        const body = await res.json().catch(() => null);
-        if (!res.ok) {
-          const err = new AdminApiError(
-            body?.message || body?.error || `HTTP ${res.status}`,
-            res.status
-          );
-          if (res.status >= 400 && res.status < 500 && res.status !== 404) {
-            throw err;
-          }
-          lastErr = err;
-          continue;
-        }
-        return body.data as ImportParseResult;
-      } catch (err) {
-        if (err instanceof AdminApiError && err.status >= 400 && err.status < 500 && err.status !== 404) {
-          throw err;
-        }
-        lastErr = err instanceof Error ? err : new Error('Gagal mengunggah file.');
-      }
+    const res = await fetchWithTimeout(
+      `${PRIMARY_API_URL}/api/admin/import/parse`,
+      {
+        method: 'POST',
+        headers,
+        body: formData,
+      },
+      20000
+    );
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new AdminApiError(
+        body?.message || body?.error || `HTTP ${res.status}`,
+        res.status
+      );
     }
-    throw lastErr || new Error('Tidak bisa menghubungi server backend.');
+    return body.data as ImportParseResult;
   },
 
   async previewImport(
@@ -391,5 +368,34 @@ export const adminApi = {
       },
       60000
     );
+  },
+
+  async listTeam(): Promise<{ data: TeamMember[]; migrated: boolean }> {
+    return adminFetch<{ data: TeamMember[]; migrated: boolean }>('/api/admin/team');
+  },
+
+  async createTeamMember(payload: TeamMemberInput): Promise<TeamMember> {
+    const res = await adminFetch<{ data: TeamMember }>('/api/admin/team', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async updateTeamMember(
+    id: number,
+    payload: Partial<TeamMemberInput>
+  ): Promise<TeamMember> {
+    const res = await adminFetch<{ data: TeamMember }>(`/api/admin/team/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async deleteTeamMember(id: number): Promise<void> {
+    await adminFetch(`/api/admin/team/${id}`, {
+      method: 'DELETE',
+    });
   },
 };

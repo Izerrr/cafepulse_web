@@ -1,14 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <rect width="64" height="64" rx="16" fill="#1E1714"/>
-  <!-- Pulse Steam Wave -->
-  <path d="M22 18L25 13L29 21L33 11L37 19L40 15" stroke="#E08E45" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- Coffee Cup Body -->
-  <path d="M16 26H42V38C42 45.1797 36.1797 51 29 51C21.8203 51 16 45.1797 16 38V26Z" fill="#C86237"/>
-  <!-- Cup Rim Highlight -->
-  <path d="M16 26H42V29H16V26Z" fill="#F3B07A"/>
-  <!-- Cup Handle -->
-  <path d="M42 29H46C49.3137 29 52 31.6863 52 35C52 38.3137 49.3137 41 46 41H42" stroke="#C86237" stroke-width="4" stroke-linecap="round"/>
-  <!-- Saucer Line -->
-  <path d="M14 55H44" stroke="#F5EFEB" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+  <g transform="translate(10 10) scale(1.1)">
+    <path d="M8.5 13.5H13.5L16.2 6.8L19.8 16.2L22.6 10.2L24.7 13.5H28" stroke="#E08E45" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M8.5 19H28.5V24C28.5 29.8 24 34 18.5 34C13 34 8.5 29.8 8.5 24V19Z" fill="#FFFFFF"/>
+    <path d="M28.5 21H31C33.1 21 34.5 22.4 34.5 24.4C34.5 26.4 33.1 27.8 31 27.8H28" stroke="#FFFFFF" stroke-width="3.1" stroke-linecap="round"/>
+  </g>
 </svg>
-

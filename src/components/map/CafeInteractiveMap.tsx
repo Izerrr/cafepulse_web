@@ -42,9 +42,19 @@ function escapeHtml(raw: string): string {
 }
 
 const CATEGORY_LABELS: Record<PlaceCategory, string> = {
-  cafe: "☕ Kafe & Coffee",
-  warkop: "🍵 Warkop & Wedangan",
-  resto: "🍽️ Resto & Kuliner",
+  cafe: "Kafe & Coffee",
+  warkop: "Warkop & Wedangan",
+  resto: "Resto & Kuliner",
+};
+
+// Crisp outline SVG strings matching lucide-react (stroke-width 1.75) for Leaflet divIcon/popup HTML
+const LUCIDE_SVG = {
+  coffee: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/></svg>',
+  mapPin: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>',
+  shieldCheck: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>',
+  zap: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg>',
+  star: '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+  navigation: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>',
 };
 
 export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onReviewCafe, onAuditCandidate, isCurator = false, onRequestCuratorAccess }: CafeInteractiveMapProps) {
@@ -59,23 +69,19 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
   const leafletMapRef = useRef<L.Map | null>(null);
   const leafletLayerRef = useRef<L.LayerGroup | null>(null);
   const clickedMarkerRef = useRef<L.Marker | null>(null);
-  const hasAutoOpenedRef = useRef(false);
 
   // Stable callback refs so map init/markers never rebuild on parent re-renders
   const isCuratorRef = useRef(isCurator);
-  const onSelectCafeRef = useRef(onSelectCafe);
-  const onReviewCafeRef = useRef(onReviewCafe);
   const handleTriggerAuditRef = useRef<(cand: MapsPlaceCandidate) => void>(() => {});
   const handleTriggerQuickSyncRef = useRef<(cand: MapsPlaceCandidate) => void>(() => {});
 
   useEffect(() => {
     isCuratorRef.current = isCurator;
-    onSelectCafeRef.current = onSelectCafe;
-    onReviewCafeRef.current = onReviewCafe;
-  }, [isCurator, onSelectCafe, onReviewCafe]);
+  }, [isCurator]);
 
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() || "";
   const [mapEngine, setMapEngine] = useState<"google" | "leaflet">(apiKey ? "google" : "leaflet");
+  const [mapZoom, setMapZoom] = useState<number>(13);
 
   const [selectedCafe, setSelectedCafe] = useState<Cafe | null>(cafes[0] ?? null);
   const [selectedCandidate, setSelectedCandidate] = useState<MapsPlaceCandidate | null>(null);
@@ -125,13 +131,14 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
 
   // Filter out places that are already synced in allCafes (by name similarity or <25m Haversine) + Category filter
   const unsyncedCandidates = useMemo(() => {
+    if (!isCurator) return [];
     return discoveredPlaces.filter((cand) => {
       if (isPlaceAlreadySynced(cand, allCafes)) return false;
       const cat = cand.category || inferPlaceCategory(cand.name);
       if (categoryFilter !== "ALL" && cat !== categoryFilter) return false;
       return true;
     });
-  }, [discoveredPlaces, allCafes, categoryFilter]);
+  }, [isCurator, discoveredPlaces, allCafes, categoryFilter]);
 
   // Handle Search or Link Paste
   const handleSearchMaps = async (e?: React.FormEvent, customQuery?: string) => {
@@ -315,7 +322,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
   const handleTriggerQuickSync = useCallback(
     (candidate: MapsPlaceCandidate) => {
       if (!isCurator && onRequestCuratorAccess) {
-        onRequestCuratorAccess(`Akses admin diperlukan untuk melakukan Quick Sync "${candidate.name}" ke database.`);
+        onRequestCuratorAccess(`Masuk sebagai admin dulu ya untuk menyimpan "${candidate.name}".`);
         return;
       }
       syncSingleMutation.mutate(candidate);
@@ -402,6 +409,10 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
     leafletMapRef.current = map;
     leafletLayerRef.current = layerGroup;
 
+    map.on("zoomend", () => {
+      setMapZoom(map.getZoom());
+    });
+
     // Allow drop-pin reverse geocoding strictly for authenticated admins
     map.on("click", async (e: L.LeafletMouseEvent) => {
       if (!isCuratorRef.current) return;
@@ -446,7 +457,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
             white-space: nowrap;
             transform: translate(-50%, -50%);
           ">
-            <span>📍 ${escapeHtml(candidate.name)}</span>
+            <span style="display:inline-flex;align-items:center;gap:4px;">${LUCIDE_SVG.mapPin}${escapeHtml(candidate.name)}</span>
             <span style="background: rgba(234,67,53,0.16); color: #C5221F; padding: 1px 6px; border-radius: 99px; font-size: 9px;">+Sync</span>
           </div>
         `,
@@ -458,8 +469,9 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
       clickedMarkerRef.current = dropMarker;
 
       const catLabel = CATEGORY_LABELS[candidate.category || "cafe"];
+      const safeCandId = escapeHtml(String(candidate.id));
       const popupHtml = `
-        <div id="popup-drop-${candidate.id}" style="font-family: inherit; min-width: 240px; max-width: 280px;">
+        <div id="popup-drop-${safeCandId}" style="font-family: inherit; min-width: 240px; max-width: 280px;">
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
             <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #EA4335; background: rgba(234,67,53,0.12); padding: 2px 8px; border-radius: 99px;">
               ${catLabel}
@@ -477,11 +489,11 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
           <div style="background: rgba(234,67,53,0.06); border: 1px solid rgba(234,67,53,0.2); padding: 6px 8px; border-radius: 10px; margin-bottom: 8px; font-size: 11px; color: #52423A; line-height: 1.3;">
             Titik terdeteksi dari peta Solo. Audit spesifikasi WFC terlebih dahulu sebelum menyimpan ke database:
           </div>
-          <button class="btn-audit-drop" style="width: 100%; background: #C86237; color: #FFFDF9; border: none; padding: 8px 12px; border-radius: 99px; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; margin-bottom: 5px;">
-            🛡️ Audit &amp; Tambah ke Database
+          <button class="btn-audit-drop" style="width: 100%; background: #C86237; color: #FFFDF9; border: none; padding: 8px 12px; border-radius: 99px; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; margin-bottom: 5px;">
+            ${LUCIDE_SVG.shieldCheck}<span>Cek &amp; Tambah Tempat</span>
           </button>
-          <button class="btn-sync-drop" style="width: 100%; background: #1E1714; color: #FFFDF9; border: none; padding: 6px 12px; border-radius: 99px; font-size: 10px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px;">
-            ⚡ Quick Sync (Default)
+          <button class="btn-sync-drop" style="width: 100%; background: #1E1714; color: #FFFDF9; border: none; padding: 6px 12px; border-radius: 99px; font-size: 10px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px;">
+            ${LUCIDE_SVG.zap}<span>Simpan Cepat (Draft)</span>
           </button>
         </div>
       `;
@@ -622,26 +634,41 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
 
     layerGroup.clearLayers();
 
-    // 1. Synced Database Cafes (Deep Roast / Amber Crema Pins with Interactive Popups)
+    // 1. Synced Database Cafes (with lightweight zoom-based grid clustering for 400+ pins)
     if (!showOnlyUnsynced) {
-      cafes.forEach((cafe, index) => {
+      const shouldCluster = cafes.length > 35 && mapZoom < 15;
+      const cellDeg = mapZoom <= 11 ? 0.04 : mapZoom === 12 ? 0.02 : mapZoom === 13 ? 0.01 : 0.005;
+
+      const renderSingleCafePin = (cafe: Cafe) => {
         const lat = cafe.latitude ?? -7.565;
         const lng = cafe.longitude ?? 110.825;
         const isSelected = selectedCafe?.id === cafe.id;
+        const isSafaried = Boolean(cafe.amenities);
         const hasWifiPin = cafe.amenities?.has_wifi !== false;
-        const wifiPinText = hasWifiPin
-          ? cafe.amenities?.wifi_speed_mbps
-            ? `${cafe.amenities.wifi_speed_mbps}Mbps`
-            : "Wi-Fi"
-          : "No Wi-Fi";
+        const wifiPinText = isSafaried
+          ? hasWifiPin
+            ? cafe.amenities?.wifi_speed_mbps
+              ? `${cafe.amenities.wifi_speed_mbps}Mbps`
+              : "Wi-Fi"
+            : "No Wi-Fi"
+          : "Belum disafari";
 
         const normalizedDensity = normalizeCrowdDensity(cafe.crowd_density);
-        const badgeColor = normalizedDensity === "LOW" ? "#2A7B52" : normalizedDensity === "MODERATE" ? "#D07D2B" : "#C43B3B";
+        const badgeColor = !isSafaried
+          ? "#A89B92"
+          : normalizedDensity === "LOW"
+          ? "#2A7B52"
+          : normalizedDensity === "MODERATE"
+          ? "#D07D2B"
+          : "#C43B3B";
 
-        const crowdText = normalizedDensity === "LOW" ? "Sepi" : normalizedDensity === "MODERATE" ? "Sedang" : "Ramai";
-        const popupRatingText = typeof cafe.rating === "number" ? `★ ${cafe.rating.toFixed(1)}` : "Baru";
-
-        const gmapsDirUrl = getGoogleMapsPlaceUrl(cafe);
+        const pinBg = isSelected ? "#C86237" : isSafaried ? "#1E1714" : "#F5EFEB";
+        const pinFg = isSelected || isSafaried ? "#FFFDF9" : "#3E2F28";
+        const pinBorder = isSelected
+          ? "#FFFDF9"
+          : isSafaried
+          ? "#FFFDF9"
+          : "rgba(45,30,20,0.28)";
 
         const icon = L.divIcon({
           className: "cafepulse-db-pin",
@@ -652,10 +679,10 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
               gap: 6px;
               padding: 5px 10px;
               border-radius: 999px;
-              background: ${isSelected ? "#C86237" : "#1E1714"};
-              color: #FFFDF9;
-              border: 2px solid #FFFDF9;
-              box-shadow: 0 8px 20px rgba(30,23,20,0.35);
+              background: ${pinBg};
+              color: ${pinFg};
+              border: 2px solid ${pinBorder};
+              box-shadow: ${isSafaried ? "0 8px 20px rgba(30,23,20,0.35)" : "0 4px 12px rgba(30,23,20,0.16)"};
               font-family: monospace;
               font-size: 11px;
               font-weight: 700;
@@ -664,8 +691,8 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
               transition: all 0.2s ease;
             ">
               <span style="width: 8px; height: 8px; border-radius: 999px; background: ${badgeColor}; display: inline-block;"></span>
-              <span>☕ ${escapeHtml(cafe.name)}</span>
-              <span style="opacity: 0.85; font-size: 10px;">${wifiPinText}</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;">${isSafaried ? LUCIDE_SVG.coffee : ""}${escapeHtml(cafe.name)}</span>
+              <span style="opacity: 0.78; font-size: 10px;">${wifiPinText}</span>
             </div>
           `,
           iconSize: [140, 32],
@@ -674,78 +701,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
 
         const marker = L.marker([lat, lng], { icon });
 
-        // Build popup DOM directly so click handlers bind immediately without setTimeout races
-        const popupEl = document.createElement("div");
-        popupEl.id = `popup-cafe-${cafe.id}`;
-        popupEl.style.cssText = "font-family: inherit; min-width: 220px; max-width: 265px;";
-        const hasWifi = cafe.amenities?.has_wifi !== false;
-        const wifiLabel = hasWifi ? `${cafe.amenities?.wifi_speed_mbps || 0} Mbps` : "Tanpa Wi-Fi";
-        const safeName = escapeHtml(cafe.name || "");
-        const safeAddr = escapeHtml(cafe.address || "");
-        popupEl.innerHTML = `
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding-right: 26px;">
-            <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #2A7B52; background: rgba(42,123,82,0.12); padding: 2px 8px; border-radius: 99px;">
-              ✓ Di Database
-            </span>
-            <span style="font-size: 11px; font-weight: 700; color: #D97706;">
-              ${popupRatingText}
-            </span>
-          </div>
-          <h4 style="font-size: 14px; font-weight: 800; color: #1E1714; margin: 0 0 4px 0; line-height: 1.25;">
-            ${safeName}
-          </h4>
-          <p style="font-size: 11px; color: #68554B; margin: 0 0 8px 0; line-height: 1.35;">
-            ${safeAddr}
-          </p>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; font-size: 10px; font-family: monospace;">
-            <div style="background: #FBF9F5; border: 1px solid rgba(45,30,20,0.08); padding: 4px 6px; border-radius: 8px; text-align: center;">
-              <span style="color: #7E6A5E; display: block; font-size: 9px;">WI-FI</span>
-              <b style="color: #0284C7; font-size: 11px;">${wifiLabel}</b>
-            </div>
-            <div style="background: #FBF9F5; border: 1px solid rgba(45,30,20,0.08); padding: 4px 6px; border-radius: 8px; text-align: center;">
-              <span style="color: #7E6A5E; display: block; font-size: 9px;">SUASANA</span>
-              <b style="color: ${badgeColor}; font-size: 11px;">${crowdText}</b>
-            </div>
-          </div>
-          <div style="display: flex; gap: 6px; margin-bottom: 6px;">
-            <button type="button" class="btn-review-cafe" style="flex: 1.2; background: #C86237; color: #FFFDF9; border: none; padding: 7px 10px; border-radius: 99px; font-size: 11px; font-weight: 700; cursor: pointer;">
-              ⭐ Ulas &amp; Tes Wi-Fi
-            </button>
-            <button type="button" class="btn-detail-cafe" style="flex: 1; background: #1E1714; color: #FFFDF9; border: none; padding: 7px 10px; border-radius: 99px; font-size: 11px; font-weight: 700; cursor: pointer;">
-              Detail
-            </button>
-          </div>
-          <a href="${gmapsDirUrl}" target="_blank" rel="noopener noreferrer" style="display: flex; align-items: center; justify-content: center; gap: 4px; padding: 5px; border-radius: 99px; border: 1px solid rgba(45,30,20,0.12); color: #251D18; font-size: 10px; font-weight: 700; text-decoration: none; background: #F5EFEB;">
-            <span>🗺️ Rute Google Maps</span>
-          </a>
-        `;
-
-        const reviewBtn = popupEl.querySelector(".btn-review-cafe") as HTMLButtonElement | null;
-        if (reviewBtn) {
-          L.DomEvent.on(reviewBtn, "click", (ev) => {
-            L.DomEvent.stop(ev);
-            onReviewCafeRef.current(cafe);
-          });
-        }
-        const detailBtn = popupEl.querySelector(".btn-detail-cafe") as HTMLButtonElement | null;
-        if (detailBtn) {
-          L.DomEvent.on(detailBtn, "click", (ev) => {
-            L.DomEvent.stop(ev);
-            onSelectCafeRef.current(cafe);
-          });
-        }
-
-        marker.bindPopup(popupEl, {
-          maxWidth: 290,
-          className: "cafepulse-custom-popup",
-          offset: [0, -10],
-        });
-
-        marker.on("popupopen", () => {
-          setSelectedCandidate(null);
-          setSelectedCafe(cafe);
-        });
-
+        // Clicking a pin highlights it and updates the right-side inspector without covering the map
         marker.on("click", () => {
           setSelectedCandidate(null);
           setSelectedCafe(cafe);
@@ -753,15 +709,84 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
         });
 
         marker.addTo(layerGroup);
+      };
 
-        // Auto-open first cafe popup ONCE on initial map load
-        if (index === 0 && !hasAutoOpenedRef.current) {
-          hasAutoOpenedRef.current = true;
-          setTimeout(() => {
-            marker.openPopup();
-          }, 250);
-        }
-      });
+      if (!shouldCluster) {
+        cafes.forEach((cafe) => renderSingleCafePin(cafe));
+      } else {
+        const buckets = new Map<string, Cafe[]>();
+        cafes.forEach((cafe) => {
+          const lat = cafe.latitude ?? -7.565;
+          const lng = cafe.longitude ?? 110.825;
+          const key = `${Math.floor(lat / cellDeg)}:${Math.floor(lng / cellDeg)}`;
+          const bucket = buckets.get(key);
+          if (bucket) {
+            bucket.push(cafe);
+          } else {
+            buckets.set(key, [cafe]);
+          }
+        });
+
+        buckets.forEach((items) => {
+          if (items.length === 1) {
+            renderSingleCafePin(items[0]);
+            return;
+          }
+
+          let sumLat = 0;
+          let sumLng = 0;
+          let safariedCount = 0;
+          for (const c of items) {
+            sumLat += c.latitude ?? -7.565;
+            sumLng += c.longitude ?? 110.825;
+            if (c.amenities) safariedCount += 1;
+          }
+          const avgLat = sumLat / items.length;
+          const avgLng = sumLng / items.length;
+          const clusterSize = items.length >= 25 ? 46 : items.length >= 10 ? 40 : 34;
+          const clusterBg = safariedCount > 0 ? "#1E1714" : "#5B4A41";
+          const clusterRing = safariedCount > 0 ? "#C86237" : "#FFFDF9";
+
+          const clusterIcon = L.divIcon({
+            className: "cafepulse-cluster-pin",
+            html: `
+              <div style="
+                width: ${clusterSize}px;
+                height: ${clusterSize}px;
+                border-radius: 999px;
+                background: ${clusterBg};
+                color: #FFFDF9;
+                border: 2.5px solid ${clusterRing};
+                box-shadow: 0 8px 18px rgba(30,23,20,0.3);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-family: monospace;
+                font-size: ${items.length >= 100 ? 11 : 12}px;
+                font-weight: 800;
+                transform: translate(-50%, -50%);
+                cursor: pointer;
+              ">
+                ${items.length}
+              </div>
+            `,
+            iconSize: [clusterSize, clusterSize],
+            iconAnchor: [clusterSize / 2, clusterSize / 2],
+          });
+
+          const clusterMarker = L.marker([avgLat, avgLng], { icon: clusterIcon });
+          clusterMarker.bindTooltip(
+            safariedCount > 0
+              ? `${items.length} tempat (${safariedCount} tersafari) — klik untuk zoom`
+              : `${items.length} tempat — klik untuk zoom`,
+            { direction: "top", offset: [0, -clusterSize / 2] }
+          );
+          clusterMarker.on("click", () => {
+            map.setView([avgLat, avgLng], Math.min(mapZoom + 2, 16), { animate: true });
+          });
+          clusterMarker.addTo(layerGroup);
+        });
+      }
     }
 
     // 2. Unsynced Google Maps / Overpass POI Candidates (Red Pill Pins with Audit & Sync Popups)
@@ -795,7 +820,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
             white-space: nowrap;
             transform: translate(-50%, -50%) scale(${isSelected ? "1.1" : "1"});
           ">
-            <span>📍 ${escapeHtml(cand.name)}</span>
+            <span style="display:inline-flex;align-items:center;gap:4px;">${LUCIDE_SVG.mapPin}${escapeHtml(cand.name)}</span>
             <span style="background: ${isSelected ? "rgba(255,255,255,0.22)" : "rgba(234,67,53,0.14)"}; padding: 1px 6px; border-radius: 99px; font-size: 9px;">+Sync</span>
           </div>
         `,
@@ -807,14 +832,15 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
 
       // Direct DOM popup binding so buttons never duplicate listeners on reopen
       const candPopupEl = document.createElement("div");
-      candPopupEl.id = `popup-cand-${cand.id}`;
+      candPopupEl.id = `popup-cand-${escapeHtml(String(cand.id))}`;
       candPopupEl.style.cssText = "font-family: inherit; min-width: 240px; max-width: 280px;";
+      const safeGmapsPlaceUrl = escapeHtml(gmapsPlaceUrl);
       candPopupEl.innerHTML = `
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding-right: 26px;">
             <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #EA4335; background: rgba(234,67,53,0.12); padding: 2px 8px; border-radius: 99px;">
               ${catLabel}
             </span>
-            ${cand.rating ? `<span style="font-size: 11px; font-weight: 700; color: #D97706;">★ ${cand.rating.toFixed(1)}</span>` : ""}
+            ${cand.rating ? `<span style="font-size: 11px; font-weight: 700; color: #D97706; display:inline-flex; align-items:center; gap:3px;">${LUCIDE_SVG.star}${cand.rating.toFixed(1)}</span>` : ""}
           </div>
           <h4 style="font-size: 14px; font-weight: 800; color: #1E1714; margin: 0 0 4px 0; line-height: 1.25;">
             ${escapeHtml(cand.name)}
@@ -825,14 +851,14 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
           <div style="background: rgba(234,67,53,0.06); border: 1px solid rgba(234,67,53,0.2); padding: 6px 8px; border-radius: 10px; margin-bottom: 8px; font-size: 11px; color: #52423A; line-height: 1.3;">
             Terdeteksi di peta Solo. Audit spesifikasi WFC atau sinkronkan ke database:
           </div>
-          <button type="button" class="btn-audit-cand" style="width: 100%; background: #C86237; color: #FFFDF9; border: none; padding: 7px 12px; border-radius: 99px; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; margin-bottom: 5px;">
-            🛡️ Audit &amp; Tambah ke Database
+          <button type="button" class="btn-audit-cand" style="width: 100%; background: #C86237; color: #FFFDF9; border: none; padding: 7px 12px; border-radius: 99px; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; margin-bottom: 5px;">
+            ${LUCIDE_SVG.shieldCheck}<span>Cek &amp; Tambah Tempat</span>
           </button>
-          <button type="button" class="btn-sync-cand" style="width: 100%; background: #1E1714; color: #FFFDF9; border: none; padding: 6px 12px; border-radius: 99px; font-size: 10px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; margin-bottom: 6px;">
-            ⚡ Quick Sync (Default)
+          <button type="button" class="btn-sync-cand" style="width: 100%; background: #1E1714; color: #FFFDF9; border: none; padding: 6px 12px; border-radius: 99px; font-size: 10px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; margin-bottom: 6px;">
+            ${LUCIDE_SVG.zap}<span>Simpan Cepat (Draft)</span>
           </button>
-          <a href="${gmapsPlaceUrl}" target="_blank" rel="noopener noreferrer" style="display: flex; align-items: center; justify-content: center; gap: 4px; padding: 5px; border-radius: 99px; border: 1px solid rgba(45,30,20,0.12); color: #251D18; font-size: 10px; font-weight: 700; text-decoration: none; background: #F5EFEB;">
-            <span>🗺️ Buka di Google Maps</span>
+          <a href="${safeGmapsPlaceUrl}" target="_blank" rel="noopener noreferrer" style="display: flex; align-items: center; justify-content: center; gap: 5px; padding: 5px; border-radius: 99px; border: 1px solid rgba(45,30,20,0.12); color: #251D18; font-size: 10px; font-weight: 700; text-decoration: none; background: #F5EFEB;">
+            ${LUCIDE_SVG.navigation}<span>Buka di Google Maps</span>
           </a>
       `;
 
@@ -870,7 +896,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
 
       marker.addTo(layerGroup);
     });
-  }, [mapEngine, cafes, unsyncedCandidates, showOnlyUnsynced, selectedCafe?.id, selectedCandidate?.id]);
+  }, [mapEngine, cafes, unsyncedCandidates, showOnlyUnsynced, selectedCafe?.id, selectedCandidate?.id, mapZoom]);
 
   // Update Markers for Native Google Maps Engine (if API Key provided)
   useEffect(() => {
@@ -925,7 +951,8 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
 
   return (
     <div className="space-y-4">
-      {/* Top Map Control & Auto-Sync Bar */}
+      {/* Top Map Control & Auto-Sync Bar (curator/admin only — public uses clean explorer search bar) */}
+      {isCurator && (
       <div className="p-4 rounded-3xl bg-canvas-surface border border-canvas-border shadow-sm space-y-3.5">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3">
@@ -1066,6 +1093,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
           </div>
         )}
       </div>
+      )}
 
       {/* Sync Notification & Error Banners */}
       {syncError && (
@@ -1091,8 +1119,9 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
             <span>{syncNotice}</span>
           </div>
           {selectedCafe && (
-            <button type="button" onClick={() => onReviewCafe(selectedCafe)} className="px-3 py-1 rounded-full bg-status-green text-white font-mono text-[10px] font-bold uppercase tracking-wider shrink-0">
-              ⭐ Beri Rating Sekarang
+            <button type="button" onClick={() => onReviewCafe(selectedCafe)} className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-status-green text-white font-mono text-[10px] font-bold uppercase tracking-wider shrink-0">
+              <Star className="w-3 h-3 fill-current" strokeWidth={1.75} />
+              <span>Beri Rating Sekarang</span>
             </button>
           )}
         </div>
@@ -1107,7 +1136,10 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
           {/* Floating Map Legend */}
           <div className="absolute bottom-4 left-4 z-10 p-3 rounded-2xl bg-canvas-surface/95 backdrop-blur-md border border-canvas-border shadow-lg flex flex-wrap items-center gap-3 text-[11px] font-mono">
             <span className="flex items-center gap-1.5 text-roast-900 font-bold">
-              <span className="w-2.5 h-2.5 rounded-full bg-roast-900 inline-block" /> Di Database
+              <span className="w-2.5 h-2.5 rounded-full bg-roast-900 inline-block" /> Tersafari
+            </span>
+            <span className="flex items-center gap-1.5 text-roast-600 font-medium">
+              <span className="w-2.5 h-2.5 rounded-full bg-canvas-surface border border-roast-400 inline-block" /> Belum disafari
             </span>
             {isCurator && (
               <>
@@ -1127,7 +1159,14 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
           {selectedCafe ? (
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="px-2.5 py-1 rounded-full bg-status-green/15 text-status-green font-mono text-[10px] font-bold uppercase tracking-wider">✓ Tersinkron di Database CafePulse</span>
+                {selectedCafe.amenities ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-status-green/15 text-status-green font-mono text-[10px] font-bold uppercase tracking-wider">
+                    <CheckCircle2 className="w-3 h-3" strokeWidth={1.75} />
+                    <span>Tersafari di Database</span>
+                  </span>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-full bg-canvas-bg border border-canvas-border text-roast-600 font-mono text-[10px] font-bold uppercase tracking-wider">Terdaftar · Belum Disafari</span>
+                )}
                 <span className="font-mono text-xs font-bold text-crema-500 flex items-center gap-1">
                   <Star className={`w-3.5 h-3.5 ${typeof selectedCafe.rating === "number" ? "fill-crema-500" : "text-roast-300"}`} />{" "}
                   {typeof selectedCafe.rating === "number" ? selectedCafe.rating.toFixed(1) : "Baru"}
@@ -1142,55 +1181,72 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
-                <div className="p-3 rounded-2xl bg-canvas-bg border border-canvas-border">
-                  <span className="font-mono text-[10px] text-roast-500 uppercase block">Kecepatan Wi-Fi</span>
-                  <div className="flex items-center gap-1.5 mt-1">
-                    <Wifi className="w-4 h-4 text-crema-500" />
-                    <span className="font-mono text-sm font-bold text-roast-900">
-                      {selectedCafe.amenities?.has_wifi === false
-                        ? 'Tanpa Wi-Fi'
-                        : selectedCafe.amenities?.wifi_speed_mbps
-                        ? `${selectedCafe.amenities.wifi_speed_mbps} Mbps`
-                        : 'Belum diuji'}
+              {selectedCafe.amenities ? (
+                <>
+                  <div className="grid grid-cols-2 gap-2.5 pt-1">
+                    <div className="p-3 rounded-2xl bg-canvas-bg border border-canvas-border">
+                      <span className="font-mono text-[10px] text-roast-500 uppercase block">Kecepatan Wi-Fi</span>
+                      <div className="flex items-center gap-1.5 mt-1">
+                        <Wifi className="w-4 h-4 text-crema-500" />
+                        <span className="font-mono text-sm font-bold text-roast-900">
+                          {selectedCafe.amenities.has_wifi === false
+                            ? 'Tanpa Wi-Fi'
+                            : selectedCafe.amenities.wifi_speed_mbps
+                            ? `${selectedCafe.amenities.wifi_speed_mbps} Mbps`
+                            : 'Belum diuji'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-2xl bg-canvas-bg border border-canvas-border">
+                      <span className="font-mono text-[10px] text-roast-500 uppercase block">Suasana Saat Ini</span>
+                      <span className="font-mono text-xs font-bold text-roast-900 mt-1 block">
+                        {normalizeCrowdDensity(selectedCafe.crowd_density) === "LOW"
+                          ? "Leluasa / Sepi"
+                          : normalizeCrowdDensity(selectedCafe.crowd_density) === "MODERATE"
+                          ? "Kondusif / Sedang"
+                          : "Ramai Pengunjung"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-canvas-bg border border-canvas-border space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-roast-500">Jam Buka</span>
+                      <span className="font-mono font-bold text-roast-900">{selectedCafe.opening_hours || "Belum dicatat"}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-roast-500">Ketersediaan Colokan</span>
+                      <span className="font-mono font-bold text-roast-900">
+                        {normalizePlugScore(selectedCafe.amenities.plug_score) === "PLENTY"
+                          ? "Banyak (Tiap Meja)"
+                          : normalizePlugScore(selectedCafe.amenities.plug_score) === "LIMITED"
+                          ? "Terbatas"
+                          : "Tidak Ada"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-roast-500">Koordinat Lokasi</span>
+                      <span className="font-mono text-[11px] text-roast-600">
+                        {selectedCafe.latitude?.toFixed(4)}, {selectedCafe.longitude?.toFixed(4)}
+                      </span>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="p-4 rounded-2xl bg-canvas-bg border border-dashed border-canvas-border space-y-2 text-xs text-roast-600">
+                  <p className="font-semibold text-roast-900">Spesifikasi WFC belum disafari tim</p>
+                  <p className="leading-relaxed">
+                    Saat ini baru tersedia nama, alamat, dan titik Google Maps. Kamu bisa bantu melengkapi info Wi-Fi &amp; colokan lewat tombol ulasan di bawah.
+                  </p>
+                  <div className="flex items-center justify-between pt-2 border-t border-canvas-border text-[11px]">
+                    <span className="text-roast-500">Koordinat Lokasi</span>
+                    <span className="font-mono text-roast-700">
+                      {selectedCafe.latitude?.toFixed(4)}, {selectedCafe.longitude?.toFixed(4)}
                     </span>
                   </div>
                 </div>
-
-                <div className="p-3 rounded-2xl bg-canvas-bg border border-canvas-border">
-                  <span className="font-mono text-[10px] text-roast-500 uppercase block">Suasana Saat Ini</span>
-                  <span className="font-mono text-xs font-bold text-roast-900 mt-1 block">
-                    {normalizeCrowdDensity(selectedCafe.crowd_density) === "LOW"
-                      ? "Leluasa / Sepi"
-                      : normalizeCrowdDensity(selectedCafe.crowd_density) === "MODERATE"
-                      ? "Kondusif / Sedang"
-                      : "Ramai Pengunjung"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-canvas-bg border border-canvas-border space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-roast-500">Jam Buka</span>
-                  <span className="font-mono font-bold text-roast-900">{selectedCafe.opening_hours || "08:00 - 23:00"}</span>
-                </div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-roast-500">Ketersediaan Colokan</span>
-                  <span className="font-mono font-bold text-roast-900">
-                    {normalizePlugScore(selectedCafe.amenities?.plug_score) === "PLENTY"
-                      ? "Banyak (Tiap Meja)"
-                      : normalizePlugScore(selectedCafe.amenities?.plug_score) === "LIMITED"
-                      ? "Terbatas"
-                      : "Tidak Ada"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-roast-500">Koordinat Lokasi</span>
-                  <span className="font-mono text-[11px] text-roast-600">
-                    {selectedCafe.latitude?.toFixed(4)}, {selectedCafe.longitude?.toFixed(4)}
-                  </span>
-                </div>
-              </div>
+              )}
 
               <div className="space-y-2 pt-2">
                 <button
@@ -1259,7 +1315,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                   </p>
                 )}
                 <p className="leading-relaxed pt-1">
-                  Tempat ini belum ada di database CafePulse. Klik <strong>Audit &amp; Tambah ke Database</strong> untuk melengkapi spesifikasi Wi-Fi, colokan, AC, dan mushola!
+                  Tempat ini belum tercatat di CafePulse. Klik <strong>Cek &amp; Tambah Tempat</strong> untuk melengkapi info Wi-Fi, colokan, AC, dan mushola ya.
                 </p>
               </div>
 
@@ -1270,7 +1326,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                   className="w-full py-3 px-4 rounded-full bg-crema-500 hover:bg-crema-600 text-canvas-surface font-mono text-xs font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-2 shadow-md"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  <span>Audit &amp; Tambah ke Database</span>
+                  <span>Cek &amp; Tambah Tempat</span>
                 </button>
 
                 <button
@@ -1287,7 +1343,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
                   ) : (
                     <>
                       <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Quick Sync (Spesifikasi Default)</span>
+                      <span>Simpan Cepat (Draft)</span>
                     </>
                   )}
                 </button>

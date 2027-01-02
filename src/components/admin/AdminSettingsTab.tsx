@@ -3,6 +3,8 @@
 import React from 'react';
 import { Activity } from 'lucide-react';
 import { AdminAuditLog, AdminHealth } from '@/lib/adminApi';
+import { ChangelogEntry } from '@/lib/changelog';
+import AdminChangelogSection from '@/components/admin/AdminChangelogSection';
 
 interface AdminSettingsTabProps {
   publicReviewsEnabled: boolean;
@@ -17,6 +19,8 @@ interface AdminSettingsTabProps {
   setHeroAnnouncement: (v: string) => void;
   savingSettings: boolean;
   onSaveSettings: (e: React.FormEvent) => void;
+  changelogEntries: ChangelogEntry[];
+  onSaveChangelog: (entries: ChangelogEntry[]) => Promise<void>;
   health: AdminHealth | null;
   auditLogs: AdminAuditLog[];
 }
@@ -34,10 +38,13 @@ export default function AdminSettingsTab({
   setHeroAnnouncement,
   savingSettings,
   onSaveSettings,
+  changelogEntries,
+  onSaveChangelog,
   health,
   auditLogs,
 }: AdminSettingsTabProps) {
   return (
+    <div className="space-y-6">
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <form
         onSubmit={onSaveSettings}
@@ -117,27 +124,39 @@ export default function AdminSettingsTab({
           <section className="rounded-2xl border border-canvas-border bg-white p-5 space-y-2.5 text-xs">
             <div className="flex items-center gap-2 font-bold text-roast-900">
               <Activity className="h-4 w-4 text-crema-500" />
-              <span>Kesehatan Server &amp; Keamanan</span>
+              <span>Status Server &amp; Keamanan</span>
             </div>
-            <div className="flex justify-between border-b border-canvas-border pb-1.5">
-              <span>Database Supabase</span>
-              <span className="font-mono">
-                {health.database_ok ? `OK (${health.db_latency_ms} ms)` : 'Error'}
+            <div className="flex items-center justify-between border-b border-canvas-border pb-2">
+              <span className="text-roast-700">Database Supabase</span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold ${
+                  health.database_ok
+                    ? 'border border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border border-rose-200 bg-rose-50 text-rose-700'
+                }`}
+              >
+                {health.database_ok ? `Terhubung · ${health.db_latency_ms} ms` : 'Terputus'}
               </span>
             </div>
-            <div className="flex justify-between border-b border-canvas-border pb-1.5">
-              <span>REQUIRE_WRITE_AUTH</span>
-              <span className="font-mono">{String(health.require_write_auth)}</span>
+            <div className="flex items-center justify-between border-b border-canvas-border pb-2">
+              <span className="text-roast-700">Proteksi Login Admin</span>
+              <span className="rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 font-mono text-[11px] font-semibold text-roast-800">
+                {health.require_write_auth ? 'Aktif (JWT)' : 'Nonaktif'}
+              </span>
             </div>
-            <div className="flex justify-between border-b border-canvas-border pb-1.5">
-              <span>ALLOW_LEGACY_PIN</span>
-              <span className="font-mono">{String(health.allow_legacy_pin)}</span>
+            <div className="flex items-center justify-between border-b border-canvas-border pb-2">
+              <span className="text-roast-700">Akses PIN Lama</span>
+              <span className="rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 font-mono text-[11px] font-semibold text-roast-800">
+                {health.allow_legacy_pin ? 'Aktif' : 'Dimatikan'}
+              </span>
             </div>
-            <div className="pt-1 text-[11px] font-mono text-roast-500">
-              Tabel Migrasi 002/003:{' '}
-              {Object.entries(health.migration_002_tables)
-                .map(([k, ok]) => `${k}=${ok ? 'ok' : 'belum'}`)
-                .join(', ')}
+            <div className="flex items-center justify-between pt-0.5">
+              <span className="text-roast-700">Kelengkapan Tabel</span>
+              <span className="font-mono text-[11px] font-semibold text-roast-800">
+                {Object.values(health.migration_002_tables).every(Boolean)
+                  ? 'Semua siap'
+                  : 'Perlu cek skema'}
+              </span>
             </div>
           </section>
         )}
@@ -167,6 +186,9 @@ export default function AdminSettingsTab({
           )}
         </section>
       </div>
+    </div>
+
+    <AdminChangelogSection entries={changelogEntries} onSave={onSaveChangelog} />
     </div>
   );
 }
