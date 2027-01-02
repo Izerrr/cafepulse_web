@@ -38,6 +38,15 @@ import {
   ExternalLink,
   MessageSquarePlus,
   Trash2,
+  Wind,
+  Trees,
+  Sparkles,
+  Cigarette,
+  Car,
+  Armchair,
+  Coffee,
+  Music,
+  Ruler,
 } from 'lucide-react';
 
 interface CafeDetailModalProps {
@@ -137,16 +146,16 @@ export default function CafeDetailModal({
     switch (density) {
       case 'LOW':
         return {
-          text: '🟢 Sepi (Kondusif)',
+          text: 'Sepi (Kondusif)',
           badge: 'border-emerald-200 bg-emerald-50 text-emerald-800',
         };
       case 'MODERATE':
         return {
-          text: '🟡 Keramaian Sedang',
+          text: 'Keramaian Sedang',
           badge: 'border-amber-200 bg-amber-50 text-amber-800',
         };
       case 'FULL':
-        return { text: '🔴 Ramai / Penuh', badge: 'border-rose-200 bg-rose-50 text-rose-800' };
+        return { text: 'Ramai / Penuh', badge: 'border-rose-200 bg-rose-50 text-rose-800' };
       default:
         return { text: 'Normal', badge: 'border-canvas-border bg-canvas-surface text-roast-700' };
     }
@@ -423,7 +432,7 @@ export default function CafeDetailModal({
                     : 'border-canvas-border/50 bg-canvas-surface text-roast-400'
                 }`}
               >
-                <span>❄️</span>
+                <Wind className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
                 <span>Ruangan Ber-AC</span>
               </div>
 
@@ -434,7 +443,7 @@ export default function CafeDetailModal({
                     : 'border-canvas-border/50 bg-canvas-surface text-roast-400'
                 }`}
               >
-                <span>🌿</span>
+                <Trees className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
                 <span>Area Outdoor</span>
               </div>
 
@@ -445,41 +454,41 @@ export default function CafeDetailModal({
                     : 'border-canvas-border/50 bg-canvas-surface text-roast-400'
                 }`}
               >
-                <span>🕌</span>
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
                 <span>Mushola Tersedia</span>
               </div>
 
               {amenities?.smoking_area && (
                 <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                  <span>🚬</span>
+                  <Cigarette className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
                   <span>{formatEnumLabel(SMOKING_AREA_LABELS, amenities.smoking_area)}</span>
                 </div>
               )}
 
               {amenities?.parking_info && (
                 <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                  <span>🅿️</span>
+                  <Car className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
                   <span>{formatEnumLabel(PARKING_INFO_LABELS, amenities.parking_info)}</span>
                 </div>
               )}
 
               {amenities?.seating_type && (
                 <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                  <span>🪑</span>
+                  <Armchair className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
                   <span>Duduk: {formatEnumLabel(SEATING_TYPE_LABELS, amenities.seating_type)}</span>
                 </div>
               )}
 
               {amenities?.price_tier && (
                 <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                  <span>☕</span>
+                  <Coffee className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
                   <span>{formatEnumLabel(PRICE_TIER_LABELS, amenities.price_tier)}</span>
                 </div>
               )}
 
               {amenities?.has_live_music && (
                 <div className="flex items-center gap-2 rounded-xl border border-crema-200 bg-crema-50 p-3 text-crema-800 font-medium sm:col-span-3">
-                  <span>🎵</span>
+                  <Music className="h-3.5 w-3.5 shrink-0 text-crema-600" strokeWidth={1.75} />
                   <span>
                     Live music
                     {amenities.live_music_schedule ? ` · ${amenities.live_music_schedule}` : ''}
@@ -490,25 +499,25 @@ export default function CafeDetailModal({
                 <>
                   {amenities.specs_detail.price?.drink && (
                     <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                      <span>☕</span>
+                      <Coffee className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
                       <span>Minuman: {formatPriceRange(amenities.specs_detail.price.drink)}</span>
                     </div>
                   )}
                   {amenities.specs_detail.price?.food && (
                     <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                      <span>🍽️</span>
+                      <Coffee className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
                       <span>Makanan: {formatPriceRange(amenities.specs_detail.price.food)}</span>
                     </div>
                   )}
                   {amenities.specs_detail.price?.pastry && (
                     <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                      <span>🥐</span>
+                      <Coffee className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
                       <span>Pastry: {formatPriceRange(amenities.specs_detail.price.pastry)}</span>
                     </div>
                   )}
                   {amenities.specs_detail.capacity_tier && (
                     <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium">
-                      <span>📐</span>
+                      <Ruler className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
                       <span>
                         {formatEnumLabel(CAPACITY_LABELS, amenities.specs_detail.capacity_tier)}
                         {amenities.specs_detail.zone_notes ? ` · ${amenities.specs_detail.zone_notes}` : ''}
@@ -517,7 +526,7 @@ export default function CafeDetailModal({
                   )}
                   {(amenities.specs_detail.parking?.motor || amenities.specs_detail.parking?.car) && (
                     <div className="flex items-center gap-2 rounded-xl border border-canvas-border bg-white p-3 text-roast-900 font-medium sm:col-span-2">
-                      <span>🅿️</span>
+                      <Car className="h-3.5 w-3.5 shrink-0 text-roast-500" strokeWidth={1.75} />
                       <span>
                         {[
                           amenities.specs_detail.parking?.motor

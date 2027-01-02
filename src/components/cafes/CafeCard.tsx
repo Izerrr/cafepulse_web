@@ -17,6 +17,9 @@ import {
   Cigarette,
   Bike,
   Car,
+  Wind,
+  Trees,
+  Sparkles,
 } from 'lucide-react';
 import { PARKING_INFO_LABELS, SMOKING_AREA_LABELS, formatEnumLabel } from '@/lib/labels';
 import { Cafe } from '@/types/cafe';
@@ -241,18 +244,21 @@ export default function CafeCard({
             {/* Fasilitas */}
             <div className="mt-4 flex flex-wrap items-center gap-1.5 text-xs text-roast-600">
               {amenities?.air_conditioned && (
-                <span className="rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
-                  ❄️ Ruang AC
+                <span className="inline-flex items-center gap-1 rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
+                  <Wind className="h-3 w-3 text-roast-400" strokeWidth={1.75} />
+                  <span>Ruang AC</span>
                 </span>
               )}
               {amenities?.has_outdoor && (
-                <span className="rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
-                  🌿 Area Terbuka
+                <span className="inline-flex items-center gap-1 rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
+                  <Trees className="h-3 w-3 text-roast-400" strokeWidth={1.75} />
+                  <span>Area Terbuka</span>
                 </span>
               )}
               {amenities?.has_prayer_room && (
-                <span className="rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
-                  🕌 Mushola
+                <span className="inline-flex items-center gap-1 rounded-full border border-canvas-border bg-canvas-surface px-2.5 py-0.5 text-[11px] font-medium text-roast-700">
+                  <Sparkles className="h-3 w-3 text-roast-400" strokeWidth={1.75} />
+                  <span>Mushola</span>
                 </span>
               )}
               {hasLiveMusic && (

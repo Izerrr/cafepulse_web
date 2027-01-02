@@ -4,7 +4,7 @@ import React, { useRef, useState } from 'react';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDown, Coffee, Sparkles, Heart, Compass, BookOpen, Map } from 'lucide-react';
+import { ArrowDown, Coffee, Sparkles, Heart, Compass, BookOpen, Map, Trees } from 'lucide-react';
 import { Cafe } from '@/types/cafe';
 import { api } from '@/lib/api';
 import GrillaCeldas from './GrillaCeldas';
@@ -229,8 +229,13 @@ export default function OnlinesHero({
             title="Pilih antara suasana tenang untuk fokus atau semua kafe"
           >
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-roast-900">
-                {isFocusMode ? '🌾 Suasana: Tenang & Teduh' : '☕ Radar Peta: Semua Pilihan Kafe'}
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-roast-900">
+                {isFocusMode ? (
+                  <Trees className="h-3.5 w-3.5 text-crema-500" strokeWidth={1.75} />
+                ) : (
+                  <Coffee className="h-3.5 w-3.5 text-crema-500" strokeWidth={1.75} />
+                )}
+                <span>{isFocusMode ? 'Suasana: Tenang & Teduh' : 'Radar Peta: Semua Pilihan Kafe'}</span>
               </span>
             </div>
             <div
@@ -283,7 +288,7 @@ export default function OnlinesHero({
             transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
             className="absolute top-[46%] left-6 xl:left-12 rounded-full bg-white/95 border border-canvas-border px-3.5 py-1.5 shadow-md backdrop-blur-md flex items-center gap-1.5 pointer-events-auto cursor-grab text-xs font-semibold text-roast-850"
           >
-            <span>☕</span>
+            <Coffee className="w-3.5 h-3.5 text-crema-500" strokeWidth={1.75} />
             <span>Kopi Pilihan</span>
           </motion.div>
 
@@ -292,7 +297,7 @@ export default function OnlinesHero({
             transition={{ duration: 5.8, repeat: Infinity, ease: 'easeInOut' }}
             className="absolute top-[36%] right-6 xl:right-12 rounded-full bg-white/95 border border-canvas-border px-3.5 py-1.5 shadow-md backdrop-blur-md flex items-center gap-1.5 pointer-events-auto cursor-grab text-xs font-semibold text-roast-850"
           >
-            <span>🌿</span>
+            <Trees className="w-3.5 h-3.5 text-emerald-600" strokeWidth={1.75} />
             <span>Sudut Asri</span>
           </motion.div>
 
