@@ -322,6 +322,7 @@ export default function HomePage() {
         <>
           <MobileAppShell
             cafes={filteredCafes}
+            allCafes={allCafes}
             totalCafes={allCafes.length}
             auditedCount={auditedCount}
             isLoading={isLoading}
@@ -330,13 +331,20 @@ export default function HomePage() {
             filters={filters}
             onChangeFilters={setFilters}
             onResetFilters={resetAllFilters}
+            sortMode={sortMode}
+            onChangeSortMode={setSortMode}
             onOpenFilterSheet={() => setMobileFilterOpen(true)}
             onOpenDetail={handleSelectCafe}
             onOpenReview={reviewsEnabled ? (c) => setReviewingCafe(c) : undefined}
             onOpenSuggest={() => setIsSuggestModalOpen(true)}
             totalBookmarks={totalBookmarks}
+            bookmarkedIds={bookmarkedIds}
             isBookmarked={isBookmarked}
             onToggleBookmark={toggleBookmark}
+            onCopyBookmarksJson={() => void handleCopyBookmarksJson()}
+            onDownloadBookmarks={() => downloadBookmarksFile(buildBookmarksJson(allCafes))}
+            bookmarkCopied={bookmarkCopied}
+            maintenanceBanner={maintenanceBanner}
           />
           <FilterSidebar
             filters={filters}

@@ -238,7 +238,7 @@ export default function MobileCafeMap({
         onClick={handleLocateMe}
         disabled={locating}
         aria-label="Pusatkan ke lokasiku"
-        style={{ bottom: `${sheetOffsetPx + 14}px` }}
+        style={{ bottom: `calc(${sheetOffsetPx + 14}px + env(safe-area-inset-bottom))` }}
         className="fixed right-3.5 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-canvas-border bg-white/95 text-roast-900 shadow-md backdrop-blur-md active:scale-95 transition-[bottom,transform] duration-300"
       >
         {locating ? (
