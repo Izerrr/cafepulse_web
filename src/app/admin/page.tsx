@@ -11,7 +11,6 @@ import {
   LogOut,
   RefreshCw,
   Settings,
-  ShieldCheck,
   Users,
 } from "lucide-react";
 import { AdminAnalytics, AdminAuditLog, AdminHealth, CafeSuggestion, adminApi } from "@/lib/adminApi";
@@ -27,6 +26,7 @@ import AdminQueueTab from "@/components/admin/AdminQueueTab";
 import { AdminReview } from "@/components/admin/AdminDirectoryTab";
 import AdminTeamTab from "@/components/admin/AdminTeamTab";
 import AdminSettingsTab from "@/components/admin/AdminSettingsTab";
+import CafePulseLogoMark from "@/components/brand/CafePulseLogo";
 import { getModerationStatus, isLiveCafe } from "@/components/admin/adminHelpers";
 
 type AdminTab = "analytics" | "live" | "safari" | "intake" | "team" | "settings";
@@ -276,7 +276,7 @@ export default function AdminDashboardPage() {
         <div className="w-full max-w-md rounded-3xl border border-canvas-border bg-white p-7 shadow-sm space-y-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-crema-500" />
+              <CafePulseLogoMark className="h-6 w-6" />
               <h1 className="text-lg font-bold text-roast-900">Admin CafePulse</h1>
             </div>
             <Link href="/" className="text-xs font-medium text-roast-500 hover:text-crema-600">

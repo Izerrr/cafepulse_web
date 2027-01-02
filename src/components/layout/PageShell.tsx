@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Coffee } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import CafePulseLogoMark from '@/components/brand/CafePulseLogo';
 import Footer from '@/components/footer/Footer';
 
 interface PageShellProps {
@@ -30,11 +31,11 @@ export default function PageShell({
       <header className="sticky top-0 z-30 border-b border-canvas-border bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <Link href="/" className="flex items-center gap-2 shrink-0">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-canvas-border bg-canvas-surface text-crema-500">
-              <Coffee className="h-4 w-4" strokeWidth={1.75} />
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-canvas-border bg-white shadow-xs">
+              <CafePulseLogoMark className="h-5 w-5" />
             </span>
             <span className="text-sm font-bold tracking-tight text-roast-900">
-              cafepulse<span className="text-crema-500">.</span>
+              cafepulse<span className="cafepulse-dot-pulse text-crema-500">.</span>
             </span>
           </Link>
 
