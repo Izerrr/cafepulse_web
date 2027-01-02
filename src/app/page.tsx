@@ -669,7 +669,6 @@ export default function HomePage() {
       <AboutSection
         totalCafes={allCafes.length}
         auditedCount={auditedCount}
-        onOpenSuggestModal={() => setIsSuggestModalOpen(true)}
       />
 
       <CafeDetailModal
@@ -728,7 +727,7 @@ export default function HomePage() {
         onSuccessAuth={handleResumeAfterAuth}
       />
 
-      <Footer />
+      <Footer onOpenSuggestModal={() => setIsSuggestModalOpen(true)} />
     </main>
   );
 }

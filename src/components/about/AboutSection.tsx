@@ -7,19 +7,15 @@ import {
   ArrowRight,
   Compass,
   MapPin,
-  MessageSquarePlus,
-  PlusCircle,
   Users,
   Wifi,
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { COMMUNITY_FORM_LINKS } from '@/lib/communityLinks';
 import { TEAM_DIVISION_MAP, getInitials } from '@/lib/team';
 
 interface AboutSectionProps {
   totalCafes: number;
   auditedCount: number;
-  onOpenSuggestModal: () => void;
 }
 
 const HIGHLIGHTS = [
@@ -43,7 +39,6 @@ const HIGHLIGHTS = [
 export default function AboutSection({
   totalCafes,
   auditedCount,
-  onOpenSuggestModal,
 }: AboutSectionProps) {
   const { data: team = [] } = useQuery({
     queryKey: ['public-team'],
@@ -184,37 +179,6 @@ export default function AboutSection({
                 </Link>
               </div>
             </div>
-          </div>
-        </div>
-
-        {/* Compact Dark Roast CTA */}
-        <div className="flex flex-col gap-4 rounded-3xl bg-roast-900 px-6 py-5 text-white sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <h3 className="text-sm font-bold sm:text-base">
-              Tahu tempat nyaman yang belum masuk peta Solo?
-            </h3>
-            <p className="text-xs text-roast-200">
-              Kirim saran tempat baru atau bagikan hasil tes Wi-Fi terbarumu.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <a
-              href={COMMUNITY_FORM_LINKS.reviews}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20 transition-colors"
-            >
-              <MessageSquarePlus className="h-3.5 w-3.5 text-crema-300" strokeWidth={1.75} />
-              <span>Lapor Ulasan</span>
-            </a>
-            <button
-              type="button"
-              onClick={onOpenSuggestModal}
-              className="inline-flex items-center gap-1.5 rounded-full bg-crema-500 px-4 py-2 text-xs font-semibold text-white hover:bg-crema-600 transition-colors"
-            >
-              <PlusCircle className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Saranin Tempat</span>
-            </button>
           </div>
         </div>
       </div>
