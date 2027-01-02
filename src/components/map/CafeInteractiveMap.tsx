@@ -469,8 +469,9 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
       clickedMarkerRef.current = dropMarker;
 
       const catLabel = CATEGORY_LABELS[candidate.category || "cafe"];
+      const safeCandId = escapeHtml(String(candidate.id));
       const popupHtml = `
-        <div id="popup-drop-${candidate.id}" style="font-family: inherit; min-width: 240px; max-width: 280px;">
+        <div id="popup-drop-${safeCandId}" style="font-family: inherit; min-width: 240px; max-width: 280px;">
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
             <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #EA4335; background: rgba(234,67,53,0.12); padding: 2px 8px; border-radius: 99px;">
               ${catLabel}
@@ -831,8 +832,9 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
 
       // Direct DOM popup binding so buttons never duplicate listeners on reopen
       const candPopupEl = document.createElement("div");
-      candPopupEl.id = `popup-cand-${cand.id}`;
+      candPopupEl.id = `popup-cand-${escapeHtml(String(cand.id))}`;
       candPopupEl.style.cssText = "font-family: inherit; min-width: 240px; max-width: 280px;";
+      const safeGmapsPlaceUrl = escapeHtml(gmapsPlaceUrl);
       candPopupEl.innerHTML = `
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; padding-right: 26px;">
             <span style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #EA4335; background: rgba(234,67,53,0.12); padding: 2px 8px; border-radius: 99px;">
@@ -855,7 +857,7 @@ export default function CafeInteractiveMap({ cafes, allCafes, onSelectCafe, onRe
           <button type="button" class="btn-sync-cand" style="width: 100%; background: #1E1714; color: #FFFDF9; border: none; padding: 6px 12px; border-radius: 99px; font-size: 10px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; margin-bottom: 6px;">
             ${LUCIDE_SVG.zap}<span>Simpan Cepat (Draft)</span>
           </button>
-          <a href="${gmapsPlaceUrl}" target="_blank" rel="noopener noreferrer" style="display: flex; align-items: center; justify-content: center; gap: 5px; padding: 5px; border-radius: 99px; border: 1px solid rgba(45,30,20,0.12); color: #251D18; font-size: 10px; font-weight: 700; text-decoration: none; background: #F5EFEB;">
+          <a href="${safeGmapsPlaceUrl}" target="_blank" rel="noopener noreferrer" style="display: flex; align-items: center; justify-content: center; gap: 5px; padding: 5px; border-radius: 99px; border: 1px solid rgba(45,30,20,0.12); color: #251D18; font-size: 10px; font-weight: 700; text-decoration: none; background: #F5EFEB;">
             ${LUCIDE_SVG.navigation}<span>Buka di Google Maps</span>
           </a>
       `;

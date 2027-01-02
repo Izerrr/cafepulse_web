@@ -115,8 +115,15 @@ export function getGoogleMapsPlaceUrl(cafe: {
   longitude: number;
 }): string {
   const rawUrl = (cafe.google_maps_url || '').trim();
-  if (rawUrl && (rawUrl.startsWith('https://') || rawUrl.startsWith('http://'))) {
-    return rawUrl;
+  if (rawUrl) {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.toString();
+      }
+    } catch {
+      // fall through to safe generated URL
+    }
   }
   const pid = (cafe.google_place_id || '').trim();
   if (pid.startsWith('ChIJ')) {
@@ -342,6 +349,10 @@ async function fetchWithFallback<T>(
 ): Promise<T> {
   const headers = buildRequestHeaders(options);
   const urlPrimary = `${PRIMARY_API_URL}${endpoint}`;
+  const method = (options?.method || 'GET').toUpperCase();
+  const canUseFallback =
+    method === 'GET' &&
+    PRIMARY_API_URL === 'https://api.cafepulse.izerworks.my.id';
 
   try {
     const res = await fetchWithTimeout(urlPrimary, { ...options, headers });
@@ -351,7 +362,6 @@ async function fetchWithFallback<T>(
         errorBody?.message || `HTTP error ${res.status}: ${res.statusText}`,
         res.status
       );
-      // Do not retry client validation / auth / duplicate errors on fallback host
       if (res.status >= 400 && res.status < 500 && res.status !== 404) {
         throw err;
       }
@@ -360,10 +370,11 @@ async function fetchWithFallback<T>(
     return await res.json();
   } catch (primaryErr) {
     if (
-      primaryErr instanceof ApiClientError &&
-      primaryErr.status >= 400 &&
-      primaryErr.status < 500 &&
-      primaryErr.status !== 404
+      !canUseFallback ||
+      (primaryErr instanceof ApiClientError &&
+        primaryErr.status >= 400 &&
+        primaryErr.status < 500 &&
+        primaryErr.status !== 404)
     ) {
       throw primaryErr;
     }
