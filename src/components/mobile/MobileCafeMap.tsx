@@ -9,6 +9,18 @@ import { normalizeCrowdDensity } from '@/lib/api';
 
 const SOLO_CENTER: [number, number] = [-7.562, 110.818];
 
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 const COFFEE_SVG =
   '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/></svg>';
 
@@ -39,9 +51,12 @@ export default function MobileCafeMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
-  const userMarkerRef = useRef<L.CircleMarker | null>(null);
+  const userMarkerRef = useRef<L.Marker | null>(null);
+  const userAccuracyRef = useRef<L.Circle | null>(null);
+  const hasAutoCenteredRef = useRef(false);
   const [mapZoom, setMapZoom] = useState(13);
   const [locating, setLocating] = useState(false);
+  const [locationNotice, setLocationNotice] = useState<string | null>(null);
 
   const onSelectPinRef = useRef(onSelectPin);
   const onTapMapRef = useRef(onTapMap);
@@ -79,8 +94,70 @@ export default function MobileCafeMap({
 
     const resizeTimer = window.setTimeout(() => map.invalidateSize(), 200);
 
+    // Gently ask for location once on mobile so user sees their live blue dot
+    const renderUserPosition = (pos: GeolocationPosition, forceFly = false) => {
+      const coords: [number, number] = [pos.coords.latitude, pos.coords.longitude];
+      const accuracy = Math.min(Math.max(pos.coords.accuracy || 0, 15), 400);
+
+      if (!userAccuracyRef.current) {
+        userAccuracyRef.current = L.circle(coords, {
+          radius: accuracy,
+          color: '#0284C7',
+          weight: 1,
+          opacity: 0.25,
+          fillColor: '#0284C7',
+          fillOpacity: 0.08,
+          interactive: false,
+        }).addTo(map);
+      } else {
+        userAccuracyRef.current.setLatLng(coords);
+        userAccuracyRef.current.setRadius(accuracy);
+      }
+
+      if (!userMarkerRef.current) {
+        const dotIcon = L.divIcon({
+          className: 'cafepulse-user-dot-icon',
+          html: '<div class="cp-user-location"><div class="cp-user-pulse"></div><div class="cp-user-dot"></div></div>',
+          iconSize: [16, 16],
+          iconAnchor: [8, 8],
+        });
+        userMarkerRef.current = L.marker(coords, {
+          icon: dotIcon,
+          interactive: false,
+          zIndexOffset: 1000,
+        }).addTo(map);
+      } else {
+        userMarkerRef.current.setLatLng(coords);
+      }
+
+      if (forceFly) {
+        map.flyTo(coords, 15, { duration: 0.55 });
+      } else if (!hasAutoCenteredRef.current) {
+        hasAutoCenteredRef.current = true;
+        if (haversineKm(coords[0], coords[1], SOLO_CENTER[0], SOLO_CENTER[1]) <= 25) {
+          map.flyTo(coords, 14, { duration: 0.6 });
+        }
+      }
+    };
+
+    let watchId: number | null = null;
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => renderUserPosition(pos, false),
+        () => {
+          // Silently keep Solo center if denied or unavailable on initial load
+        },
+        { enableHighAccuracy: true, maximumAge: 30000, timeout: 10000 }
+      );
+    }
+
     return () => {
       window.clearTimeout(resizeTimer);
+      if (watchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchId);
+      }
+      userMarkerRef.current = null;
+      userAccuracyRef.current = null;
       map.remove();
       mapRef.current = null;
       layerRef.current = null;
@@ -206,26 +283,60 @@ export default function MobileCafeMap({
   }, [cafes, selectedCafeId, mapZoom]);
 
   const handleLocateMe = () => {
-    if (!navigator.geolocation || !mapRef.current) return;
+    if (!navigator.geolocation || !mapRef.current) {
+      setLocationNotice('Lokasi tidak didukung di perangkat ini.');
+      window.setTimeout(() => setLocationNotice(null), 3000);
+      return;
+    }
     setLocating(true);
+    setLocationNotice(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const map = mapRef.current;
         if (map) {
           const coords: [number, number] = [pos.coords.latitude, pos.coords.longitude];
+          const accuracy = Math.min(Math.max(pos.coords.accuracy || 0, 15), 400);
+
+          if (!userAccuracyRef.current) {
+            userAccuracyRef.current = L.circle(coords, {
+              radius: accuracy,
+              color: '#0284C7',
+              weight: 1,
+              opacity: 0.25,
+              fillColor: '#0284C7',
+              fillOpacity: 0.08,
+              interactive: false,
+            }).addTo(map);
+          } else {
+            userAccuracyRef.current.setLatLng(coords);
+            userAccuracyRef.current.setRadius(accuracy);
+          }
+
+          if (!userMarkerRef.current) {
+            const dotIcon = L.divIcon({
+              className: 'cafepulse-user-dot-icon',
+              html: '<div class="cp-user-location"><div class="cp-user-pulse"></div><div class="cp-user-dot"></div></div>',
+              iconSize: [16, 16],
+              iconAnchor: [8, 8],
+            });
+            userMarkerRef.current = L.marker(coords, {
+              icon: dotIcon,
+              interactive: false,
+              zIndexOffset: 1000,
+            }).addTo(map);
+          } else {
+            userMarkerRef.current.setLatLng(coords);
+          }
+
           map.flyTo(coords, 15, { duration: 0.55 });
-          if (userMarkerRef.current) userMarkerRef.current.remove();
-          userMarkerRef.current = L.circleMarker(coords, {
-            radius: 7,
-            fillColor: '#0284C7',
-            fillOpacity: 1,
-            color: '#FFFFFF',
-            weight: 2.5,
-          }).addTo(map);
         }
         setLocating(false);
       },
-      () => setLocating(false),
+      () => {
+        setLocating(false);
+        setLocationNotice('Izin lokasi ditolak — aktifkan di pengaturan browser.');
+        window.setTimeout(() => setLocationNotice(null), 3200);
+      },
       { enableHighAccuracy: true, timeout: 8000 }
     );
   };
@@ -233,6 +344,15 @@ export default function MobileCafeMap({
   return (
     <div className="relative h-full w-full">
       <div ref={containerRef} className="h-full w-full z-0" />
+      {locationNotice && (
+        <div
+          role="status"
+          style={{ bottom: `calc(${sheetOffsetPx + 66}px + env(safe-area-inset-bottom))` }}
+          className="fixed left-3.5 right-3.5 z-20 rounded-full border border-roast-200 bg-roast-900/92 px-3.5 py-2 text-center text-[11px] font-medium text-white shadow-md backdrop-blur-md"
+        >
+          {locationNotice}
+        </div>
+      )}
       <button
         type="button"
         onClick={handleLocateMe}
